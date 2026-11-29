@@ -2,12 +2,76 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 
 namespace vtw {
 
 DashSizes dash_sizes(int cell_w) {
     const double s = std::max(0.5, std::min(3.0, cell_w / 13.0));
     return {2.0 * s, 6.0 * s, 12.0 * s, 6.0 * s, std::max(2.2, 2.4 * s)};
+}
+
+FillSizes fill_sizes(int cell_w) {
+    const double s = std::max(0.5, std::min(3.0, cell_w / 13.0));
+    return {12.0 * s, 12.0 * s, 16.0 * s};
+}
+
+namespace {
+
+// Where the lines across a set of rings, at 0, spacing, 2 * spacing ... along the normal of the direction (dx, dy), are inside them
+// (even-odd): for each such line, its number, and the pairs of places along the direction where it goes in and out.
+struct Crossings {
+    std::map<long, std::vector<double>> by_line;
+};
+
+Crossings cross_rings(const std::vector<std::vector<CellPoint>>& rings, double dx, double dy, double spacing) {
+    Crossings found;
+    if (!(spacing > 0)) return found;
+    for (const std::vector<CellPoint>& ring : rings) {
+        const size_t n = ring.size();
+        if (n < 3) continue;
+        for (size_t i = 0; i < n; i++) {
+            const CellPoint& a = ring[i];
+            const CellPoint& b = ring[(i + 1) % n];
+            const double ta = a.col * dx + a.row * dy, sa = -a.col * dy + a.row * dx;
+            const double tb = b.col * dx + b.row * dy, sb = -b.col * dy + b.row * dx;
+            if (sa == sb) continue;
+            const double lo = std::min(sa, sb), hi = std::max(sa, sb);
+            for (long k = (long)std::ceil(lo / spacing); k * spacing < hi; k++) {       // a line at lo is in, one at hi is not: no crossing is counted twice
+                const double s = k * spacing;
+                found.by_line[k].push_back(ta + (s - sa) / (sb - sa) * (tb - ta));
+            }
+        }
+    }
+    for (auto& line : found.by_line) std::sort(line.second.begin(), line.second.end());
+    return found;
+}
+
+}  // namespace
+
+std::vector<std::pair<CellPoint, CellPoint>> hatch_rings(const std::vector<std::vector<CellPoint>>& rings, double dx, double dy, double spacing) {
+    std::vector<std::pair<CellPoint, CellPoint>> pieces;
+    const Crossings found = cross_rings(rings, dx, dy, spacing);
+    for (const auto& line : found.by_line) {
+        const double s = line.first * spacing;
+        for (size_t i = 0; i + 1 < line.second.size(); i += 2) {
+            const double t0 = line.second[i], t1 = line.second[i + 1];
+            if (!(t1 > t0)) continue;
+            pieces.push_back({{t0 * dx - s * dy, t0 * dy + s * dx}, {t1 * dx - s * dy, t1 * dy + s * dx}});
+        }
+    }
+    return pieces;
+}
+
+std::vector<CellPoint> dot_rings(const std::vector<std::vector<CellPoint>>& rings, double spacing) {
+    std::vector<CellPoint> dots;
+    const Crossings found = cross_rings(rings, 1, 0, spacing);
+    for (const auto& line : found.by_line) {
+        const double row = line.first * spacing;
+        for (size_t i = 0; i + 1 < line.second.size(); i += 2)
+            for (long m = (long)std::ceil(line.second[i] / spacing); m * spacing < line.second[i + 1]; m++) dots.push_back({m * spacing, row});
+    }
+    return dots;
 }
 
 std::vector<std::vector<CellPoint>> dash_line(const std::vector<CellPoint>& line, double on, double off) {
@@ -81,12 +145,45 @@ std::vector<CellPoint> offset_line(const std::vector<CellPoint>& line, double di
 void draw_rain_lines(vtpen::Drawing& drawing, const RainContours& contours, int cols, int rows, int cell_w, int cell_h,
                      const Blocked& blocked, bool white) {
     const DashSizes sizes = dash_sizes(cell_w);
+    const FillSizes fills = fill_sizes(cell_w);
+    const bool have_cells = blocked.size() == (size_t)cols * (size_t)rows;
+    auto is_blocked = [&](double x, double y) {                          // a place (in pixels) outside the map or in a cell with text
+        const int col = (int)std::floor(x / cell_w), row = (int)std::floor(y / cell_h);
+        return col < 0 || row < 0 || col >= cols || row >= rows || (have_cells && blocked[(size_t)row * cols + col]);
+    };
     std::vector<std::vector<CellPoint>> pieces;
-    for (int band = 0; band < RAIN_BANDS; band++) {                      // light first: the heavier lines go on top
+    for (int band = 0; band < RAIN_BANDS; band++) {                      // light first: the heavier ones go on top
         if (contours.band[band].empty()) continue;
         const RainStyle style = rain_style(band, white);
         drawing.set_colour({style.r, style.g, style.b});
         drawing.set_thickness(1);
+
+        // the fill: the inside of the band's loops (in pixels), as dots or lines, minus the cells with text
+        std::vector<std::vector<CellPoint>> rings;
+        for (const ContourLine& line : contours.band[band]) {
+            if (!line.closed || line.points.size() < 3) continue;
+            std::vector<CellPoint> ring;
+            ring.reserve(line.points.size());
+            for (const CellPoint& p : line.points) ring.push_back({p.col * cell_w, p.row * cell_h});
+            rings.push_back(std::move(ring));
+        }
+        if (style.fill == FillPattern::Dots) {
+            for (const CellPoint& dot : dot_rings(rings, fills.dots))
+                if (!is_blocked(dot.col, dot.row)) drawing.line({dot.col, dot.row}, {dot.col + 1, dot.row});
+        } else {
+            const double spacing = style.fill == FillPattern::Horizontal ? fills.lines : fills.diagonals;
+            const double dx = style.fill == FillPattern::Horizontal ? 1 : std::sqrt(0.5);
+            const double dy = style.fill == FillPattern::Horizontal ? 0 : (style.fill == FillPattern::Rising ? -std::sqrt(0.5) : std::sqrt(0.5));
+            for (const auto& piece : hatch_rings(rings, dx, dy, spacing)) {
+                pieces.clear();
+                clip_to_cells({{piece.first.col / cell_w, piece.first.row / cell_h}, {piece.second.col / cell_w, piece.second.row / cell_h}},
+                              cols, rows, blocked, pieces);
+                for (const auto& part : pieces)
+                    if (part.size() >= 2) drawing.line({part.front().col * cell_w, part.front().row * cell_h}, {part.back().col * cell_w, part.back().row * cell_h});
+            }
+        }
+
+        // the outline
         for (const ContourLine& line : contours.band[band]) {
             std::vector<CellPoint> cells = line.points;
             if (line.closed && !cells.empty()) cells.push_back(cells.front());

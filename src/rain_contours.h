@@ -33,6 +33,7 @@ struct ContourLine {
 struct RainField {
     int nx = 0, ny = 0;
     double step_col = 0, step_row = 0;
+    double origin_col = 0, origin_row = 0;                      // where node (0, 0) is (the first is at (0, 0) unless the field is padded)
     std::vector<float> value;                                   // nx * ny, row by row
     float at(int i, int j) const { return value[(size_t)j * nx + i]; }
 };
@@ -43,6 +44,11 @@ constexpr double FIELD_STEP_COLS = 0.5, FIELD_STEP_ROWS = 0.25;      // about sq
 // the strengths between pixel centres are smoothed, unless peaks is true: then every node takes the strongest pixel it touches, so
 // that a one pixel core is not smoothed away.
 RainField sample_rain_field(const RadarFrame& frame, const View& view, bool peaks = false);
+
+// The field with a ring of nothing (0) round it, a step wide, so that every contour of it is a closed loop: rain that runs off the
+// edge of the screen is a loop that goes round outside the screen, which can be filled. Node (0, 0) of the result is a step out
+// from the screen's corner (origin_col and origin_row say so). The lines that come of it are cut at the screen by whoever draws them.
+RainField pad_field(const RainField& field);
 
 // One 3 x 3 mean (the edge nodes use their own value for what is outside).
 void smooth_field(RainField& field);

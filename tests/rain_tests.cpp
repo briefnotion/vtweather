@@ -454,20 +454,21 @@ int main() {
 
     // ---- how a band looks ----
     {
-        // in colour: solid and coloured, each different; without colour: white, in four styles
+        // a solid line for every band; in colour each its own colour, without colour all white; and each its own fill, the same either way
         for (int k = 0; k < RAIN_BANDS; k++) {
             const RainStyle colour = rain_style(k, false), white = rain_style(k, true);
-            CHECK(colour.line == LineStyle::Solid);
+            CHECK(colour.line == LineStyle::Solid && white.line == LineStyle::Solid);
             CHECK(white.r == 255 && white.g == 255 && white.b == 255);
+            CHECK(colour.fill == white.fill);
             for (int j = k + 1; j < RAIN_BANDS; j++) {
                 const RainStyle other = rain_style(j, false);
                 CHECK(!(colour.r == other.r && colour.g == other.g && colour.b == other.b));
-                CHECK(white.line != rain_style(j, true).line);
+                CHECK(colour.fill != other.fill);
             }
         }
-        CHECK(rain_style(0, true).line == LineStyle::Dotted && rain_style(1, true).line == LineStyle::Dashed);
-        CHECK(rain_style(2, true).line == LineStyle::Solid && rain_style(3, true).line == LineStyle::Doubled);
-        CHECK(rain_style(-3, true).line == LineStyle::Dotted && rain_style(99, true).line == LineStyle::Doubled);     // out of range: the nearest band
+        CHECK(rain_style(0, true).fill == FillPattern::Dots && rain_style(1, true).fill == FillPattern::Horizontal);
+        CHECK(rain_style(2, true).fill == FillPattern::Rising && rain_style(3, true).fill == FillPattern::Falling);
+        CHECK(rain_style(-3, true).fill == FillPattern::Dots && rain_style(99, true).fill == FillPattern::Falling);     // out of range: the nearest band
         // the colours go from green through yellow and orange to magenta
         CHECK(rain_style(0, false).g > rain_style(0, false).r && rain_style(1, false).r > 200 && rain_style(1, false).g > 200);
         CHECK(rain_style(2, false).r > 200 && rain_style(2, false).g < 150 && rain_style(3, false).b > 150 && rain_style(3, false).r > 150);
@@ -590,7 +591,7 @@ int main() {
                 CHECK(n > 600 && n < 760);                                          // 52 columns of 13 pixels
             }
         }
-        // without colour: all white; dotted has the least ink, then dashed, then solid; doubled has two rows
+        // without colour: all white, and every band's line solid as well
         {
             vtpen::Drawing d(cols * cw, rows * ch);
             draw_rain_lines(d, rc, cols, rows, cw, ch, none, true);
@@ -602,17 +603,10 @@ int main() {
                     for (int x = 0; x < c.width(); x++) n += c.pixel(x, y) != c.background();
                 return n;
             };
-            const int dotted = ink_near_row(3), dashed = ink_near_row(7), solid = ink_near_row(11), doubled = ink_near_row(15);
-            CHECK(dotted > 30 && dotted < dashed && dashed < solid);
-            CHECK(solid > 600 && doubled > 1.7 * solid);
-            // the double line is two lines a few pixels apart: ink on two rows, a gap between
-            std::vector<int> ink_rows;
-            for (int y = 15 * ch - 4; y <= 15 * ch + 4; y++) {
-                int n = 0;
-                for (int x = 0; x < c.width(); x++) n += c.pixel(x, y) != c.background();
-                if (n > 400) ink_rows.push_back(y);
+            for (double row : {3.0, 7.0, 11.0, 15.0}) {
+                const int n = ink_near_row(row);
+                CHECK(n > 600 && n < 760);                                          // 52 columns of 13 pixels, one row of them
             }
-            CHECK(ink_rows.size() == 2 && ink_rows.back() - ink_rows.front() >= 2);       // a row with no ink between the two lines
         }
         // a loop is drawn closed
         {
@@ -793,11 +787,11 @@ int main() {
         CHECK(colour.lines[0].text == "light" && colour.lines[1].text == "moderate" && colour.lines[2].text == "heavy" && colour.lines[3].text == "severe");
         for (int k = 0; k < 4; k++) {
             const RainStyle s = rain_style(k, false);
-            CHECK(colour.lines[(size_t)k].key == "───────");
+            CHECK(colour.lines[(size_t)k].key == white.lines[(size_t)k].key);                      // the same key in colour and without
             CHECK(colour.lines[(size_t)k].key_colour.r == s.r && colour.lines[(size_t)k].key_colour.g == s.g && colour.lines[(size_t)k].key_colour.b == s.b);
             CHECK(white.lines[(size_t)k].key_colour.r == 255 && white.lines[(size_t)k].key_colour.g == 255);
         }
-        CHECK(white.lines[0].key == "· · · ·" && white.lines[1].key == "- - - -" && white.lines[2].key == "───────" && white.lines[3].key == "═══════");
+        CHECK(white.lines[0].key == "· · · ·" && white.lines[1].key == "───────" && white.lines[2].key == "╱╱╱╱╱╱╱" && white.lines[3].key == "╳╳╳╳╳╳╳");
         CHECK(card_size(white, 100).rows == PEN_LEGEND_ROWS && card_size(colour, 100).rows == PEN_LEGEND_ROWS);
         // drawn in the bottom right corner, and the stack at the top keeps clear of it
         const View view = make_view(100, 30, 40, -100, 300);
@@ -830,10 +824,10 @@ int main() {
         CHECK(contours.band[3].empty() && contours.band[2].empty());                 // nothing heavy that day
         for (int k = 0; k < RAIN_BANDS; k++)
             for (const ContourLine& l : contours.band[k])
-                for (const CellPoint& p : l.points) CHECK(std::isfinite(p.col) && std::isfinite(p.row) && p.col >= -1e-9 && p.col <= 100 + 1e-9 && p.row >= -1e-9 && p.row <= 30 + 1e-9);
+                for (const CellPoint& p : l.points) CHECK(std::isfinite(p.col) && std::isfinite(p.row) && p.col >= -0.5 - 1e-9 && p.col <= 100.5 + 1e-9 && p.row >= -0.25 - 1e-9 && p.row <= 30.25 + 1e-9);
     }
 
-    // ---- random pictures and views: no trouble, nothing outside the screen ----
+    // ---- random pictures and views: no trouble, nothing more than a step outside the screen, every line a loop ----
     {
         std::mt19937 rng(77);
         long lines = 0, bad_points = 0;
@@ -850,7 +844,7 @@ int main() {
                     lines++;
                     CHECK(l.points.size() >= 2);
                     for (const CellPoint& p : l.points)
-                        if (!std::isfinite(p.col) || !std::isfinite(p.row) || p.col < -1e-6 || p.col > cols + 1e-6 || p.row < -1e-6 || p.row > rows + 1e-6) bad_points++;
+                        if (!std::isfinite(p.col) || !std::isfinite(p.row) || p.col < -FIELD_STEP_COLS - 1e-6 || p.col > cols + FIELD_STEP_COLS + 1e-6 || p.row < -FIELD_STEP_ROWS - 1e-6 || p.row > rows + FIELD_STEP_ROWS + 1e-6) bad_points++;
                 }
         }
         CHECK(lines > 100);
@@ -899,6 +893,19 @@ int main() {
                 const double wx = px < -1 || px > 12 ? 0 : (px < 0 ? 1 + px : (px > 11 ? 12 - px : 1));
                 const double wy = py < -1 || py > 12 ? 0 : (py < 0 ? 1 + py : (py > 11 ? 12 - py : 1));
                 CHECK_NEAR(pf.at(i, j), 30 * wx * wy, 0.02);
+            }
+        // and the same for a picture that covers only part of the screen's height
+        const GeoBox band{box.south + (box.north - box.south) * 0.25, box.west, box.south + (box.north - box.south) * 0.75, box.east};
+        const RadarFrame strip = make_frame(band, 12, 12, [](int, int) { return 30; });
+        const RainField sp = sample_rain_field(strip, close);
+        const double sh = (band.north - band.south) / 12, sw = (band.east - band.west) / 12;
+        for (int j = 0; j < sp.ny; j++)
+            for (int i = 0; i < sp.nx; i++) {
+                const GeoPoint at = node_place(sp, i, j);
+                const double px = (at.lon - band.west) / sw - 0.5, py = (band.north - at.lat) / sh - 0.5;
+                const double wx = px < -1 || px > 12 ? 0 : (px < 0 ? 1 + px : (px > 11 ? 12 - px : 1));
+                const double wy = py < -1 || py > 12 ? 0 : (py < 0 ? 1 + py : (py > 11 ? 12 - py : 1));
+                CHECK_NEAR(sp.at(i, j), 30 * wx * wy, 0.02);
             }
         // many pixels under a node, in one direction only: the strongest, as in the other (a thin strong stripe is not smoothed away)
         const RadarFrame stripe_x = make_frame(box, 480, 4, [](int x, int) { return x == 240 ? 45 : 0; });     // fine across, coarse down
@@ -1017,9 +1024,11 @@ int main() {
         RainField smooth = sample_rain_field(real, view, false);
         const RainField peaks = sample_rain_field(real, view, true);
         smooth_field(smooth);
+        smooth = pad_field(smooth);
+        const RainField padded_peaks = pad_field(peaks);
         const RainContours made = make_rain_contours(real, view);
         for (int k = 0; k < RAIN_BANDS; k++) {
-            std::vector<ContourLine> lines = trace_contours(k == 0 ? smooth : peaks, RAIN_BAND_MIN_DBZ[k]);
+            std::vector<ContourLine> lines = trace_contours(k == 0 ? smooth : padded_peaks, RAIN_BAND_MIN_DBZ[k]);
             for (int pass = 0; pass < (k == 0 ? 1 : 2); pass++)
                 for (ContourLine& l : lines) l = round_contour(l);
             const auto expected = tidy_contours(lines, view.cell_aspect(), MIN_LOOP_AREA_BY_BAND[k], MIN_LINE_LENGTH_BY_BAND[k], MARKER_RADIUS_BY_BAND[k]);
@@ -1040,9 +1049,11 @@ int main() {
         RainField dsmooth = sample_rain_field(discs, dview, false);
         const RainField dpeaks = sample_rain_field(discs, dview, true);
         smooth_field(dsmooth);
+        dsmooth = pad_field(dsmooth);
+        const RainField padded_dpeaks = pad_field(dpeaks);
         const RainContours dmade = make_rain_contours(discs, dview);
         for (int k = 0; k < RAIN_BANDS; k++) {
-            std::vector<ContourLine> lines = trace_contours(k == 0 ? dsmooth : dpeaks, RAIN_BAND_MIN_DBZ[k]);
+            std::vector<ContourLine> lines = trace_contours(k == 0 ? dsmooth : padded_dpeaks, RAIN_BAND_MIN_DBZ[k]);
             for (int pass = 0; pass < (k == 0 ? 1 : 2); pass++)
                 for (ContourLine& l : lines) l = round_contour(l);
             const auto expected = tidy_contours(lines, dview.cell_aspect(), MIN_LOOP_AREA_BY_BAND[k], MIN_LINE_LENGTH_BY_BAND[k], MARKER_RADIUS_BY_BAND[k]);
@@ -1078,6 +1089,293 @@ int main() {
         // and a sharp turn goes out exactly twice the distance (the mitre's limit), no more and no less
         const auto sharp = offset_line({{0, 0}, {10, 0}, {0, 0.5}}, 2);
         CHECK_NEAR(std::hypot(sharp[1].col - 10, sharp[1].row), 4, 1e-6);
+    }
+
+    // ---- tidying, away from the origin (found by changing the code and seeing what the tests missed) ----
+    {
+        // a line that goes past its end and comes back: the point out beyond the end is measured from the end, not from the line
+        // through it, so it is kept
+        ContourLine hairpin;
+        hairpin.points = {{0, 0}, {1.5, 0}, {1, 0}};
+        const auto kept = tidy_contours({hairpin}, 1.0, 0.1, 0.5);
+        CHECK(kept.size() == 1 && kept[0].points.size() == 3);
+
+        // the length of an open line is every part of it, wherever it is: 0.6 long, asked for 0.5; and 0.4 long, asked for 0.5
+        ContourLine bent;
+        bent.points = {{10, 10}, {10.3, 10}, {10.3, 10.3}};
+        CHECK(tidy_contours({bent}, 1.0, 0.1, 0.5).size() == 1);
+        ContourLine across, down;
+        across.points = {{10, 10}, {10.4, 10}};
+        down.points = {{10, 10}, {10, 10.4}};
+        CHECK(tidy_contours({across}, 1.0, 0.1, 0.5).empty() && tidy_contours({down}, 1.0, 0.1, 0.5).empty());
+        CHECK(tidy_contours({across}, 1.0, 0.1, 0.3).size() == 1 && tidy_contours({down}, 1.0, 0.1, 0.3).size() == 1);
+
+        // the area of a loop of three corners (a number of corners that does not divide the largest number there is), away from
+        // the origin: 8 big, so asked for 9 it is dropped and asked for 7 it stays
+        ContourLine triangle;
+        triangle.closed = true;
+        triangle.points = {{1, 1}, {5, 1}, {1, 5}};
+        CHECK(tidy_contours({triangle}, 1.0, 9, 0.5).empty());
+        CHECK(tidy_contours({triangle}, 1.0, 7, 0.5).size() == 1);
+    }
+
+    // ---- the padded field: every line a loop ----
+    {
+        const RainField f = field_of(6, 4, 0.5, 0.25, [](int i, int j) { return (i < 3 && j < 2) ? 40.0 : 0.0; });      // rain in the top left corner
+        const RainField p = pad_field(f);
+        CHECK(p.nx == 8 && p.ny == 6 && p.step_col == 0.5 && p.step_row == 0.25);
+        CHECK(p.origin_col == -0.5 && p.origin_row == -0.25);
+        for (int j = 0; j < p.ny; j++)
+            for (int i = 0; i < p.nx; i++) {
+                const bool inside = i >= 1 && i <= 6 && j >= 1 && j <= 4;
+                CHECK(p.at(i, j) == (inside ? f.at(i - 1, j - 1) : 0.0f));
+            }
+        // a padded field of an already padded one moves the origin on again
+        CHECK(pad_field(p).origin_col == -1.0 && pad_field(p).origin_row == -0.5);
+        CHECK(pad_field(RainField()).nx == 0);
+        // the rain that runs off the corner is a loop (not two ends at the edge), and it goes round outside the lattice
+        const auto open_lines = trace_contours(f, 20);
+        const auto padded_lines = trace_contours(p, 20);
+        CHECK(open_lines.size() == 1 && !open_lines[0].closed);
+        CHECK(padded_lines.size() == 1 && padded_lines[0].closed);
+        double least_col = 1e9, least_row = 1e9;
+        for (const CellPoint& q : padded_lines[0].points) { least_col = std::min(least_col, q.col); least_row = std::min(least_row, q.row); }
+        CHECK(least_col < 0 && least_col >= -0.5 && least_row < 0 && least_row >= -0.25);
+        // and its inside, within the lattice, is the same as before: the open line's points are on the loop
+        for (const CellPoint& q : open_lines[0].points) CHECK(distance_to_line(q, [&] { auto v = padded_lines[0].points; v.push_back(v.front()); return v; }()) < 1e-9);
+    }
+
+    // ---- hatching the inside of rings ----
+    {
+        const std::vector<CellPoint> square{{0, 0}, {100, 0}, {100, 100}, {0, 100}};
+        const std::vector<CellPoint> hole{{40, 40}, {60, 40}, {60, 60}, {40, 60}};
+        // horizontal: a line every 10 from 0 to 90 (a line at the bottom edge is not inside, one at the top is)
+        const auto flat = hatch_rings({square}, 1, 0, 10);
+        CHECK(flat.size() == 10);
+        for (const auto& piece : flat) {
+            CHECK_NEAR(piece.first.row, piece.second.row, 1e-9);
+            CHECK(std::fabs(piece.first.col) < 1e-9 && std::fabs(piece.second.col - 100) < 1e-9);
+            CHECK(std::fmod(std::fabs(piece.first.row), 10) < 1e-9);
+        }
+        // a ring inside a ring is a hole: the lines that cross it are in two pieces
+        const auto holed = hatch_rings({square, hole}, 1, 0, 10);
+        int split = 0;
+        for (const auto& piece : holed) {
+            CHECK(!(piece.first.row > 40 + 1e-9 && piece.first.row < 60 - 1e-9 && piece.first.col < 60 - 1e-6 && piece.second.col > 40 + 1e-6));    // none through the hole
+            split += piece.first.row >= 40 - 1e-9 && piece.first.row < 60 - 1e-9;
+        }
+        CHECK(holed.size() == 12 && split == 4);                                    // the lines at 40 and 50 are cut in two
+        // slanting: every piece goes the way asked and lies in the ring
+        const double r = std::sqrt(0.5);
+        for (double sign : {-1.0, 1.0}) {
+            const auto slant = hatch_rings({square}, r, sign * r, 10);
+            CHECK(slant.size() >= 13 && slant.size() <= 15);
+            for (const auto& piece : slant) {
+                const double ddx = piece.second.col - piece.first.col, ddy = piece.second.row - piece.first.row;
+                CHECK(ddx > 0 && std::fabs(ddy - sign * ddx) < 1e-6);
+                for (const CellPoint& q : {piece.first, piece.second}) CHECK(q.col >= -1e-6 && q.col <= 100 + 1e-6 && q.row >= -1e-6 && q.row <= 100 + 1e-6);
+            }
+        }
+        // the lines stay in the same places whatever ring they are in, so one band's lines carry on into the next: a ring away from the origin
+        const std::vector<CellPoint> away{{203, 207}, {233, 207}, {233, 237}, {203, 237}};
+        const auto far_flat = hatch_rings({away}, 1, 0, 10);
+        CHECK(far_flat.size() == 3);
+        for (const auto& piece : far_flat) CHECK(std::fmod(piece.first.row, 10) < 1e-9 || std::fmod(piece.first.row, 10) > 10 - 1e-9);
+        // a ring of three corners (and of five) is hatched as well: the lines across a triangle, each from edge to edge
+        const std::vector<CellPoint> triangle{{3, 3}, {43, 3}, {3, 43}};
+        const auto tri = hatch_rings({triangle}, 1, 0, 10);
+        CHECK(tri.size() == 4);                                                    // lines at 10, 20, 30 and 40 (the one at 3 is below the first multiple of 10)
+        for (const auto& piece : tri) {
+            CHECK_NEAR(piece.first.col, 3, 1e-9);
+            CHECK_NEAR(piece.second.col, 46 - piece.first.row, 1e-9);   // the slanting side: col + row = 46
+        }
+        const std::vector<CellPoint> pentagon{{50, 5}, {95, 38}, {78, 90}, {22, 90}, {5, 38}};
+        double area_covered = 0;
+        for (const auto& piece : hatch_rings({pentagon}, 1, 0, 1)) area_covered += piece.second.col - piece.first.col;
+        CHECK_NEAR(area_covered, area_of(pentagon, 1.0), 60.0);                   // lines a unit apart cover about the area
+        // nothing to hatch: no spacing, no ring, a ring that is not one
+        CHECK(hatch_rings({square}, 1, 0, 0).empty() && hatch_rings({square}, 1, 0, -3).empty() && hatch_rings({}, 1, 0, 10).empty());
+        CHECK(hatch_rings({{{0, 0}, {10, 10}}}, 1, 0, 1).empty());
+        // dots: a lattice 10 apart at multiples of 10; the ones in the hole are left out
+        const auto dots = dot_rings({square}, 10);
+        CHECK(dots.size() == 100);
+        for (const CellPoint& d : dots) CHECK(std::fmod(d.col, 10) < 1e-9 && std::fmod(d.row, 10) < 1e-9 && d.col < 100 && d.row < 100);
+        const auto holed_dots = dot_rings({square, hole}, 10);
+        CHECK(holed_dots.size() == 100 - 4);                                       // (40, 40), (50, 40), (40, 50), (50, 50)
+        CHECK(dot_rings({square}, 0).empty() && dot_rings({}, 10).empty());
+        // the fills are far enough apart to see through, and grow and shrink with the cells like the dashes do
+        const FillSizes at13 = fill_sizes(13);
+        CHECK_NEAR(at13.dots, 12, 1e-12);  CHECK_NEAR(at13.lines, 12, 1e-12);  CHECK_NEAR(at13.diagonals, 16, 1e-12);
+        const FillSizes at26 = fill_sizes(26);                                     // twice the cell: twice the spacing
+        CHECK_NEAR(at26.dots, 24, 1e-12);  CHECK_NEAR(at26.lines, 24, 1e-12);  CHECK_NEAR(at26.diagonals, 32, 1e-12);
+        const FillSizes tiny = fill_sizes(2);                                      // never below half
+        CHECK_NEAR(tiny.dots, 6, 1e-12);  CHECK_NEAR(tiny.lines, 6, 1e-12);  CHECK_NEAR(tiny.diagonals, 8, 1e-12);
+        const FillSizes huge = fill_sizes(200);                                    // or above three times
+        CHECK_NEAR(huge.dots, 36, 1e-12);  CHECK_NEAR(huge.lines, 36, 1e-12);  CHECK_NEAR(huge.diagonals, 48, 1e-12);
+        CHECK(fill_sizes(300).dots == huge.dots);
+    }
+
+    // ---- the fills, drawn ----
+    {
+        const int cols = 60, rows = 20, cw = 13, ch = 26;
+        const FillSizes sizes = fill_sizes(cw);
+        const Blocked none((size_t)cols * rows, 0);
+        auto loop_of = [](double left, double top, double right, double bottom) {
+            ContourLine l;
+            l.closed = true;
+            l.points = {{left, top}, {right, top}, {right, bottom}, {left, bottom}};
+            return l;
+        };
+        // the pixels of a colour that are inside a box of cells, and outside it
+        auto ink_in = [](const vtpen::Canvas& c, vtpen::Rgb colour, int x0, int y0, int x1, int y1) {
+            int n = 0;
+            for (int y = std::max(0, y0); y < std::min(c.height(), y1); y++) for (int x = std::max(0, x0); x < std::min(c.width(), x1); x++) n += c.pixel(x, y) == colour;
+            return n;
+        };
+        const auto rgb = [](int k, bool white) { const RainStyle s = rain_style(k, white); return vtpen::Rgb{s.r, s.g, s.b}; };
+
+        // light rain: dots inside the loop (the number a lattice that far apart has) and none outside; the outline is solid
+        {
+            RainContours rc;
+            rc.band[0].push_back(loop_of(10.5, 4.5, 30.5, 14.5));                      // 20 x 10 cells: 260 x 260 pixels
+            vtpen::Drawing d(cols * cw, rows * ch);
+            draw_rain_lines(d, rc, cols, rows, cw, ch, none, false);
+            const vtpen::Canvas c = render(d, cols * cw, rows * ch);
+            const vtpen::Rgb green = rgb(0, false);
+            // a dot at every place of a lattice (a pixel or two of ink at each, nothing between them)
+            int dots = 0, with_ink = 0;
+            for (double y = std::ceil((4 * ch + 20) / sizes.dots) * sizes.dots; y < 14 * ch - 20; y += sizes.dots)
+                for (double x = std::ceil((10 * cw + 5) / sizes.dots) * sizes.dots; x < 30 * cw - 5; x += sizes.dots) {
+                    dots++;
+                    with_ink += ink_in(c, green, (int)x - 1, (int)y - 1, (int)x + 3, (int)y + 2) > 0;
+                }
+            const int inside = ink_in(c, green, 10 * cw + 5, 4 * ch + 20, 30 * cw - 5, 14 * ch - 20);
+            CHECK(dots > 150 && with_ink >= dots - 2);
+            CHECK(inside >= dots && inside <= 4 * dots);
+            CHECK(ink_in(c, green, 0, 0, 10 * cw - 5, rows * ch) == 0 && ink_in(c, green, 31 * cw, 0, cols * cw, rows * ch) == 0);
+        }
+        // moderate rain: lines across it, one every `lines` pixels
+        {
+            RainContours rc;
+            rc.band[1].push_back(loop_of(10.5, 4.5, 30.5, 14.5));
+            vtpen::Drawing d(cols * cw, rows * ch);
+            draw_rain_lines(d, rc, cols, rows, cw, ch, none, false);
+            const vtpen::Canvas c = render(d, cols * cw, rows * ch);
+            const vtpen::Rgb yellow = rgb(1, false);
+            int lines = 0;
+            bool in_line = false;
+            for (int y = 4 * ch + 20; y < 14 * ch - 20; y++) {
+                const bool full = ink_in(c, yellow, 10 * cw + 5, y, 30 * cw - 5, y + 1) > 15 * cw;         // a line is a row or two of ink across
+                lines += full && !in_line;
+                in_line = full;
+            }
+            const double expected = (10.0 * ch - 40) / sizes.lines;
+            CHECK(lines >= expected - 1 && lines <= expected + 1);
+        }
+        // the slanting fills go the way the line of their band says, and heavy and severe together make a cross-hatch
+        {
+            RainContours up, down;
+            up.band[2].push_back(loop_of(10.5, 4.5, 30.5, 14.5));
+            down.band[3].push_back(loop_of(10.5, 4.5, 30.5, 14.5));
+            vtpen::Drawing du(cols * cw, rows * ch), dd(cols * cw, rows * ch);
+            draw_rain_lines(du, up, cols, rows, cw, ch, none, false);
+            draw_rain_lines(dd, down, cols, rows, cw, ch, none, false);
+            const vtpen::Canvas cu = render(du, cols * cw, rows * ch), cd = render(dd, cols * cw, rows * ch);
+            // a rising line: if there is ink at a place inside, there is more up and to the right of it, than down and to the right of it
+            auto along = [&](const vtpen::Canvas& c, vtpen::Rgb colour, int sign) {
+                int agree = 0, tried = 0;
+                for (int y = 6 * ch; y < 12 * ch; y += 3)
+                    for (int x = 12 * cw; x < 28 * cw; x++)
+                        if (c.pixel(x, y) == colour) {
+                            tried++;
+                            agree += c.pixel(x + 5, y + sign * 5) == colour;
+                            break;
+                        }
+                return tried > 10 ? (double)agree / tried : -1.0;
+            };
+            CHECK(along(cu, rgb(2, false), -1) > 0.9);                                  // rising: up (a smaller row) to the right
+            CHECK(along(cd, rgb(3, false), 1) > 0.9);                                   // falling: down to the right
+            CHECK(along(cu, rgb(2, false), 1) < 0.2);
+            CHECK(along(cd, rgb(3, false), -1) < 0.2);
+        }
+        // stacked, the area of the heaviest band has every fill in it, and the area only the lightest band reaches has dots only
+        {
+            RainContours rc;
+            rc.band[0].push_back(loop_of(5.5, 2.5, 55.5, 17.5));
+            rc.band[1].push_back(loop_of(15.5, 5.5, 45.5, 14.5));
+            rc.band[2].push_back(loop_of(20.5, 7.5, 40.5, 12.5));
+            rc.band[3].push_back(loop_of(25.5, 8.5, 35.5, 11.5));
+            vtpen::Drawing d(cols * cw, rows * ch);
+            draw_rain_lines(d, rc, cols, rows, cw, ch, none, true);
+            const vtpen::Canvas c = render(d, cols * cw, rows * ch);
+            const vtpen::Rgb white{255, 255, 255};
+            auto density = [&](int c0, int r0, int c1, int r1) { return (double)ink_in(c, white, c0 * cw, r0 * ch, c1 * cw, r1 * ch) / ((c1 - c0) * cw * (r1 - r0) * ch); };
+            const double light_only = density(7, 4, 13, 8), moderate = density(16, 6, 19, 8), heavy = density(21, 8, 24, 11), severe = density(26, 9, 34, 11);
+            CHECK(light_only > 0.003 && light_only < 0.02);                              // dots
+            CHECK(moderate > light_only * 3);                                            // dots and lines
+            CHECK(heavy > moderate * 1.15);                                              // and slanting lines
+            CHECK(severe > heavy * 1.15);                                                // and both ways
+            CHECK(density(0, 0, 4, 20) == 0);                                            // nothing outside the lightest
+        }
+        // a loop of three corners is drawn with its fill, and a loop that is more than the screen has a dot where the lattice is
+        // on the screen, and none off it
+        {
+            RainContours tri;
+            ContourLine l;
+            l.closed = true;
+            l.points = {{10.5, 4.5}, {40.5, 4.5}, {10.5, 16.5}};
+            tri.band[1].push_back(l);
+            vtpen::Drawing d(cols * cw, rows * ch);
+            draw_rain_lines(d, tri, cols, rows, cw, ch, none, false);
+            const vtpen::Canvas c = render(d, cols * cw, rows * ch);
+            CHECK(ink_in(c, rgb(1, false), 12 * cw, 5 * ch, 20 * cw, 8 * ch) > 100);
+            RainContours big;
+            ContourLine all;
+            all.closed = true;
+            all.points = {{-3, -3}, {cols + 3.0, -3}, {cols + 3.0, rows + 3.0}, {-3, rows + 3.0}};
+            big.band[0].push_back(all);
+            vtpen::Drawing e(cols * cw, rows * ch);
+            draw_rain_lines(e, big, cols, rows, cw, ch, none, false);
+            int on_screen = 0;
+            for (double y = 0; y < rows * ch; y += sizes.dots)
+                for (double x = 0; x < cols * cw; x += sizes.dots) on_screen++;
+            CHECK((int)e.size() == on_screen);                                       // one dot for each, and the outline is all off the screen
+        }
+        // text in the way: no fill in a blocked cell, any pattern
+        for (int band = 0; band < RAIN_BANDS; band++) {
+            RainContours rc;
+            rc.band[band].push_back(loop_of(10.5, 4.5, 40.5, 16.5));
+            Blocked blocked((size_t)cols * rows, 0);
+            for (int r = 8; r < 12; r++) for (int col = 20; col < 28; col++) blocked[(size_t)r * cols + col] = 1;
+            vtpen::Drawing d(cols * cw, rows * ch);
+            draw_rain_lines(d, rc, cols, rows, cw, ch, blocked, true);
+            const vtpen::Canvas c = render(d, cols * cw, rows * ch);
+            CHECK(ink_in(c, {255, 255, 255}, 20 * cw + 2, 8 * ch + 2, 28 * cw - 2, 12 * ch - 2) == 0);       // (a line is a pixel or two thick)
+            CHECK(ink_in(c, {255, 255, 255}, 11 * cw, 5 * ch, 19 * cw, 15 * ch) > 40);    // and plenty beside it
+        }
+        // rain that runs off the screen's edge: the fill goes right to the edge (the loop goes round outside it)
+        {
+            RainContours rc;
+            rc.band[1].push_back(loop_of(-3.0, 4.5, 20.5, 14.5));
+            rc.band[1].push_back(loop_of(40.5, 4.5, 63.0, 14.5));
+            vtpen::Drawing d(cols * cw, rows * ch);
+            draw_rain_lines(d, rc, cols, rows, cw, ch, none, false);
+            const vtpen::Canvas c = render(d, cols * cw, rows * ch);
+            const vtpen::Rgb yellow = rgb(1, false);
+            CHECK(ink_in(c, yellow, 0, 5 * ch, 3, 14 * ch) > 10);                         // the left edge
+            CHECK(ink_in(c, yellow, cols * cw - 3, 5 * ch, cols * cw, 14 * ch) > 10);     // the right edge
+        }
+        // an open line has no inside: only its line
+        {
+            RainContours rc;
+            ContourLine l;
+            l.points = {{10, 5}, {40, 5}, {40, 15}, {10, 15}};
+            rc.band[1].push_back(l);
+            vtpen::Drawing d(cols * cw, rows * ch);
+            draw_rain_lines(d, rc, cols, rows, cw, ch, none, false);
+            const vtpen::Canvas c = render(d, cols * cw, rows * ch);
+            CHECK(ink_in(c, rgb(1, false), 11 * cw, 6 * ch, 39 * cw, 14 * ch) == 0);
+        }
     }
 
     // ---- tints stay in the map's rows ----

@@ -90,11 +90,11 @@ Card pen_legend_card(bool white) {
     Card card;
     card.title = "rain";
     const char* names[RAIN_BANDS] = {"light", "moderate", "heavy", "severe"};
-    const char* glyphs[RAIN_BANDS] = {"· · · ·", "- - - -", "───────", "═══════"};       // the styles the lines have without colour
+    const char* glyphs[RAIN_BANDS] = {"· · · ·", "───────", "╱╱╱╱╱╱╱", "╳╳╳╳╳╳╳"};       // the fills: dots, then lines, then slanting lines, then both ways
     for (int band = 0; band < RAIN_BANDS; band++) {
         const RainStyle style = rain_style(band, white);
         CardLine line;
-        line.key = white ? glyphs[band] : "───────";
+        line.key = glyphs[band];
         line.text = names[band];
         line.key_colour = {style.r, style.g, style.b};
         line.text_colour = {170, 170, 170};

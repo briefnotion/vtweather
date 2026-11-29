@@ -47,8 +47,8 @@ Card view_card(const View& view, const Settings& settings, const std::string& ra
 Card help_card();
 Card notes_card(const std::string& notes);       // one line per note (the notes are separated by newlines)
 Card legend_card();                              // the key to the rain
-// The key to the rain when the pen draws it as contour lines (see rain_pen.h): the four bands, each with a sample of its line: in
-// colour a solid line in the band's colour, without colour (white = true) the band's style of line (dotted, dashed, solid, doubled).
+// The key to the rain when the pen draws it as contour lines (see rain_pen.h): the four bands, each with a sample of its fill (dots,
+// lines, slanting lines, both ways), in the band's colour, or white if white is true.
 Card pen_legend_card(bool white);
 constexpr int PEN_LEGEND_ROWS = 6;               // its height with the frame: the top right stack keeps clear of that many rows at the bottom
 

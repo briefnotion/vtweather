@@ -3,6 +3,17 @@
 An overhead map of where you are, zoomable, with the real-time rain on it, drawn as
 letters in a terminal. Built on [vtscreen](https://github.com/briefnotion/vtscreen).
 
+![vtweather in colour: the rain as green, yellow, orange and magenta contour lines with dot and line fills, over the map](docs/screenshot_colour.webp)
+
+With `--no-color`, for a monochrome screen, the same map and rain are all white, and the patterns tell the bands apart:
+
+![vtweather with --no-color: the rain as white contour lines filled with dots, lines and hatching](docs/screenshot_no_color.png)
+
+**It runs in a standard VT100-style terminal.** The letter map needs only the ordinary VT100/ANSI escape sequences (add `--no-color` if there are
+no colours), so it works in the Linux text console and in xterm; the map with the pen's lines has also been seen in Windows Terminal. The thin map lines and the
+rain's contour lines are an extra for a terminal that can draw ReGIS or Sixel graphics: the program asks the terminal once at start-up and uses them only if it says it can
+(see "The pen map" below); anything else gets the letters.
+
 **Status:** it works end to end, in a first form. It reads its settings, draws the land and water
 (a base map made from Natural Earth data, with rivers, borders, major roads and city names), asks NOAA's radar service for a picture of the area on
 screen (in the background, so the screen never waits), turns the colours into rain strengths and
@@ -346,21 +357,26 @@ terminal with a ReGIS picture on screen is slow in xterm, but this program never
 With the pen map on, the rain is drawn like the contour lines of a topographic map instead of as letters (which are hard to read on a
 small monochrome screen). The radar picture is laid on a lattice over the screen (a half column by a quarter row, finer than a cell, so the lines
 are not blocky), and the edge of each band of strength is followed through it (marching squares), rounded, simplified, and drawn with the pen.
-The bands, from light to severe:
+The bands, from light to severe, each a solid line round its area and a pattern of thin lines or dots inside it, far enough apart that the map
+shows through:
 
-| band | from | colour | without colour |
-|------|------|--------|----------------|
-| light | 15 dBZ | green | dotted white line |
-| moderate | 30 dBZ | yellow | dashed white line |
-| heavy | 40 dBZ | orange | solid white line |
-| severe | 50 dBZ | magenta | doubled white line |
+| band | from | colour | fill |
+|------|------|--------|------|
+| light | 15 dBZ | green | dots |
+| moderate | 30 dBZ | yellow | horizontal lines |
+| heavy | 40 dBZ | orange | lines slanting up to the right |
+| severe | 50 dBZ | magenta | lines slanting down to the right |
 
-The bands are drawn light first and severe last, and the map's own lines (coast, borders, rivers, roads) are drawn after all of them, on top, so
-the borders stay visible and look as if they shine under the radar. In colour the cells under the rain also get a dim tint of the band's colour
-(the fill); with `--no-color` there is **no fill at all**, so nothing hides the map. A small strong core (one radar pixel) is never smoothed away:
+The bands are drawn light first and severe last, so the heavier ones are on top and the patterns pile up: the area of heavy rain has the dots, the
+horizontal lines and the slanting ones, and severe rain is hatched both ways. The map's own lines (coast, borders, rivers, roads) are drawn after
+all of them, on top, so the borders stay visible and look as if they shine under the radar. Colour and no colour are drawn by the same code: with
+`--no-color` the lines and fills are all white. (In colour the cells under the rain also get a dim tint of the band's colour.) Rain that runs
+off the edge of the screen is a loop that goes round outside it (the lattice has a ring of nothing round it), which is what gives it an inside to
+fill; the screen cuts it. A small strong core (one radar pixel) is never smoothed away:
 for the moderate, heavy and severe bands the lattice takes the strongest pixel it touches, and a core too small for a line is drawn as a small circle.
-The lines keep out of cells with text, like the map's lines, and the key to the rain (bottom right) shows each band's line. The limits are one table,
-`RAIN_BAND_MIN_DBZ` in `src/rain_contours.h`, and the line styles are in `src/rain_style.cpp`; what counts as a speck is in the same header. The
+The lines and fills keep out of cells with text, like the map's lines, and the key to the rain (bottom right) shows each band's fill. The limits are one table,
+`RAIN_BAND_MIN_DBZ` in `src/rain_contours.h`, and the fills and their spacing are in `src/rain_style.cpp` and `fill_sizes` in `src/rain_pen.cpp`; what counts as a speck
+is in the same header as the limits. The
 contour lines are made again at once when a new radar picture comes in, and otherwise when the view, size or text cells change (at most ten times a second).
 `p` switches back to the letters, which are what a terminal without the pen's lines shows.
 

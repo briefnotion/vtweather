@@ -163,6 +163,18 @@ void smooth_field(RainField& field) {
     field.value = std::move(out);
 }
 
+RainField pad_field(const RainField& field) {
+    RainField out;
+    if (field.nx <= 0 || field.ny <= 0) return out;
+    out.nx = field.nx + 2; out.ny = field.ny + 2;
+    out.step_col = field.step_col; out.step_row = field.step_row;
+    out.origin_col = field.origin_col - field.step_col; out.origin_row = field.origin_row - field.step_row;
+    out.value.assign((size_t)out.nx * out.ny, 0.0f);
+    for (int j = 0; j < field.ny; j++)
+        for (int i = 0; i < field.nx; i++) out.value[(size_t)(j + 1) * out.nx + i + 1] = field.at(i, j);
+    return out;
+}
+
 std::vector<ContourLine> trace_contours(const RainField& field, double level) {
     std::vector<ContourLine> lines;
     if (field.nx < 2 || field.ny < 2) return lines;
@@ -182,7 +194,7 @@ std::vector<ContourLine> trace_contours(const RainField& field, double level) {
             default: id = edges.vertical(i, j); i1 = i; j1 = j; i2 = i; j2 = j + 1; break;
         }
         const double t = crossing(field.at(i1, j1), field.at(i2, j2), level);
-        return {(i1 + t * (i2 - i1)) * field.step_col, (j1 + t * (j2 - j1)) * field.step_row};
+        return {field.origin_col + (i1 + t * (i2 - i1)) * field.step_col, field.origin_row + (j1 + t * (j2 - j1)) * field.step_row};
     };
     auto join = [&](int a, int b) {
         auto attach = [&](int from, int to) {
@@ -294,8 +306,10 @@ RainContours make_rain_contours(const RadarFrame& frame, const View& view) {
     if (smooth.nx == 0) return result;
     const RainField raw = sample_rain_field(frame, view, true);
     smooth_field(smooth);
+    smooth = pad_field(smooth);
+    const RainField padded_raw = pad_field(raw);
     for (int k = 0; k < RAIN_BANDS; k++) {
-        const RainField& field = k == 0 ? smooth : raw;                        // the stronger bands keep their small cores
+        const RainField& field = k == 0 ? smooth : padded_raw;                       // the stronger bands keep their small cores
         std::vector<ContourLine> lines = trace_contours(field, RAIN_BAND_MIN_DBZ[k]);
         for (int pass = 0; pass < (k == 0 ? 1 : 2); pass++)                    // (the field of the stronger bands is blockier: round it more)
             for (ContourLine& line : lines) line = round_contour(line);

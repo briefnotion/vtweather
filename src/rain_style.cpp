@@ -17,12 +17,12 @@ constexpr double TINT_SHARE = 0.30;                       // how much of a band'
 RainStyle rain_style(int band, bool white) {
     band = std::max(0, std::min(RAIN_BANDS - 1, band));
     RainStyle style;
+    const FillPattern fill_by_band[RAIN_BANDS] = {FillPattern::Dots, FillPattern::Horizontal, FillPattern::Rising, FillPattern::Falling};
+    style.line = LineStyle::Solid;
+    style.fill = fill_by_band[band];
     if (white) {
         style.r = style.g = style.b = 255;
-        const LineStyle by_band[RAIN_BANDS] = {LineStyle::Dotted, LineStyle::Dashed, LineStyle::Solid, LineStyle::Doubled};
-        style.line = by_band[band];
     } else {
-        style.line = LineStyle::Solid;
         style.r = BAND_COLOUR[band][0]; style.g = BAND_COLOUR[band][1]; style.b = BAND_COLOUR[band][2];
     }
     return style;
