@@ -1,7 +1,8 @@
 # vtweather
 
-An overhead map of where you are, zoomable, with the real-time rain on it, drawn as
-letters in a terminal. Built on [vtscreen](https://github.com/briefnotion/vtscreen).
+An overhead map of where you are, zoomable, with the real-time rain on it, in a terminal: drawn with
+thin lines and rain contours where the terminal can show pictures (ReGIS or Sixel), and as letters anywhere else. Built on
+[vtscreen](https://github.com/briefnotion/vtscreen) and [vtpen](https://github.com/briefnotion/vtpen).
 
 ![vtweather in colour: the rain as green, yellow, orange and magenta contour lines with dot and line fills, over the map](docs/screenshot_colour.webp)
 
@@ -17,7 +18,8 @@ rain's contour lines are an extra for a terminal that can draw ReGIS or Sixel gr
 **Status:** it works end to end, in a first form. It reads its settings, draws the land and water
 (a base map made from Natural Earth data, with rivers, borders, major roads and city names), asks NOAA's radar service for a picture of the area on
 screen (in the background, so the screen never waits), turns the colours into rain strengths and
-draws the rain as letters on top. You can zoom and move around with the keys. It follows the window
+draws the rain on top: as contour lines with a pattern fill for each strength where the terminal can draw ReGIS or Sixel graphics, and as
+letters where it cannot. You can zoom and move around with the keys. It follows the window
 being resized, and fetches the radar again every few minutes and when the view moves off the
 picture. Not yet: the animated loop of the last hour or two, alerts.
 
@@ -166,7 +168,7 @@ reads over the map. Without colour the frames and the text are still there.
 | notes | under the view card | warnings from starting up, in amber (a settings file that was not found, a missing base map): until your first key press |
 | keys | under that | the keys, one to a row: at the start, and for 30 seconds after any key press, so it is there while you are zooming and moving and goes away when you are not; not while the go-to prompt is open |
 | driving | bottom left, when there is a GPS file | (titled "driving, following" while the map follows the car) what the GPS says, in miles per hour and feet: the position, the speed (and the heading while moving), the height and the satellites; amber for "no fix yet", "lost, nothing for 13 s" and "unreadable" |
-| rain | bottom right | the key to the rain: a strip from light to heavy rain in the same letters and colours as the map (`k` shows and hides it); only when a radar picture is on screen and the screen is at least 70 x 16 |
+| rain | bottom right | the key to the rain: with the pen's lines, the fill of each band (dots, lines, slanting lines, both ways) in its colour; otherwise a strip from light to heavy rain in the same letters and colours as the map (`k` shows and hides it); only when a radar picture is on screen and the screen is at least 70 x 16 |
 
 Long lines wrap (a card is at most 44 characters of text wide). A card that does not fit under the
 ones above it is left out, the notes before the keys, and the stack stops short of the rain card.
@@ -334,7 +336,7 @@ highways and other roads) are drawn as thin lines with [vtpen](https://github.co
 of as letters, which makes it look like a map. They are described as one vtpen `Drawing` the size of the map in pixels and given to
 vtscreen (`Picture::place_drawing`), whose Display draws it as **ReGIS** lines (DEC's vector graphics: small, quick; xterm built
 with ReGIS and run as a VT340, `xterm -ti 340`) or, on a terminal that does Sixel only, as pixels. Water stays a navy fill in the letter cells, and the
-letters stay for the rain, the city names, the cards and the car; the lines go over them. `p` switches between the pen's lines and the letters
+letters stay for the city names, the cards and the car (the rain becomes contour lines, see "The rain as contour lines" below); the lines go over them. `p` switches between the pen's lines and the letters
 (`--no-pen` starts with the letters and does not ask the terminal what it can do). With `--no-color`, for a monochrome screen, the lines are all white
 (the letters lose their colour codes, as everywhere in the program).
 
@@ -382,6 +384,8 @@ contour lines are made again at once when a new radar picture comes in, and othe
 
 ## Where things overlap
 
+This is about the letter map (the pen's lines off, or a terminal that cannot show them).
+
 Rivers, roads, borders, the coast, the grid and the rain are layers. A cell with one of them holds its
 letter still. Where layers overlap, the cell shimmers, by a base rate for each layer beyond the first:
 two layers shimmer at the base rate, three at twice it, four at three times it. The shimmer works
@@ -402,7 +406,8 @@ brightness step, so they share a letter; so do state borders and highways. Colou
 
 ## Seeing the rain
 
-The program draws the area in `settings.json` (the sample is Wichita, Kansas). To look at weather
+With the pen's lines on, the rain is contour lines with pattern fills (see "The rain as contour lines"); what follows is how it looks as letters,
+which is what a terminal without the pen's lines shows, and what `p` switches to. The program draws the area in `settings.json` (the sample is Wichita, Kansas). To look at weather
 elsewhere, change `location` and `zoom_km` there. Stronger rain is brighter (so it also reads with
 `--no-color`); in colour it follows the weather scale: pale blue, green, yellow,
 orange, red, magenta. The last line of the view card (top right) says how the radar is doing. Normally it gives the time of the radar's
@@ -446,7 +451,7 @@ The radar service draws rain in the usual weather-service colours. `src/radar_fr
 that colour scale as a list of known colours, each with an estimated reflectivity in dBZ, and
 turns every pixel into a strength: 0 for no rain, about 5 for the faintest echoes, 20 to 30 for
 light to moderate rain, 35 and up for heavy rain. The program then works with strengths, never
-colours, so rain can be drawn in colour or in plain letters alike. A screen cell that covers many
+colours, so rain can be drawn as letters or as contour lines, in colour or not. A screen cell that covers many
 pixels takes the strongest one, so a storm's core is never averaged away.
 
 The values are estimates (the service publishes no table), good for telling light rain from
