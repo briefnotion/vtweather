@@ -48,6 +48,9 @@ It needs an internet connection for the radar. Without one it still draws the ma
   zoom you leave it on are remembered for next time. `+` and `-` zoom, `w a s d` or the
   arrow keys move, `q` quits (all the keys are under "Keys" below).
 - **Run it again later:** `cd ~/vtweather && ./build/vtweather`
+- **Shortcuts:** in the `build` folder, `./m` builds it and `./install` installs it, so that `vtweather`
+  runs from anywhere. Installed, it keeps `settings.json` and `places.json` in `~/.config/vtweather`
+  (yours are copied there the first time). `./install --help` has the other choices.
 - **Where it starts the first time, and a contact for the data service:** `cp settings.sample.json settings.json`
   and edit it (see "Settings"). `settings.json` is never committed.
 - **The plain Linux text console** (no desktop) has no colours: add `--no-color`. The

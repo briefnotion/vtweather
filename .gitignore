@@ -1,5 +1,7 @@
-# build output
-build/
+# build output (the two scripts in it are kept)
+build/*
+!build/m
+!build/install
 
 # your own settings (a place name and coordinates): never committed, see settings.sample.json
 settings.json

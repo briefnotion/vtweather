@@ -1,0 +1,41 @@
+#!/bin/sh
+# Build (or rebuild) vtweather. Run it from this directory:   ./m
+#   ./m          build vtweather, and gps_sim (the pretend GPS); configures first if needed
+#   ./m test     build everything, including the tests, and run them
+#   ./m clean    remove what was built (the scripts, and any places.json or settings.json here, stay)
+# The programs end up here as ./vtweather and ./gps_sim
+set -e
+cd "$(dirname "$0")"
+
+jobs=$(nproc 2>/dev/null || echo 2)
+
+if [ "$1" = "clean" ]; then
+    find . -mindepth 1 -maxdepth 1 ! -name m ! -name install ! -name places.json ! -name settings.json -exec rm -rf {} +
+    echo "cleaned"
+    exit 0
+fi
+
+# what it needs
+command -v cmake >/dev/null 2>&1 || { echo "m: cmake is not installed (on Debian or Ubuntu: sudo apt install cmake)" >&2; exit 1; }
+command -v c++ >/dev/null 2>&1 || command -v g++ >/dev/null 2>&1 || { echo "m: no C++ compiler (on Debian or Ubuntu: sudo apt install g++)" >&2; exit 1; }
+
+# the libraries that are git submodules: fetch them if the clone was made without them
+if [ ! -f ../vtscreen/vtscreen.h ] || [ ! -f ../vtpen/include/vtpen.h ] || [ ! -f ../third_party/json/CMakeLists.txt ]; then
+    if command -v git >/dev/null 2>&1 && [ -e ../.git ]; then
+        echo "m: fetching the git submodules"
+        git -C .. submodule update --init --recursive --depth 1
+    fi
+    [ -f ../vtscreen/vtscreen.h ] || { echo "m: ../vtscreen is missing (clone with: git clone --recursive https://github.com/briefnotion/vtweather.git)" >&2; exit 1; }
+fi
+
+cmake -S .. -B . >/dev/null
+
+if [ "$1" = "test" ]; then
+    cmake -S .. -B . -DVTWEATHER_TESTS=ON >/dev/null
+    cmake --build . -j "$jobs"
+    ctest --output-on-failure -j "$jobs"
+else
+    cmake --build . --target vtweather gps_sim -j "$jobs"
+    echo
+    echo "built: $(pwd)/vtweather"
+fi

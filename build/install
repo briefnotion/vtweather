@@ -1,0 +1,111 @@
+#!/bin/sh
+# Install vtweather so it can be run by name from any prompt. Run it from this directory:   ./install
+#   ./install            builds it (with ./m), then installs it in ~/.local/bin (or /usr/local/bin if you are root)
+#   ./install --system   the same, but into /usr/local/bin for everyone (asks for sudo)
+#   ./install DIR        the same, into DIR
+#   ./install --remove   take it away again (from the same place the options above would choose)
+# The program and its map go in DIR/../share/vtweather, and DIR/vtweather is a small script that starts it.
+# Installed, it keeps settings.json and places.json in ~/.config/vtweather, whatever folder you run it from.
+# Yours from here are copied there the first time; what is already there is never overwritten or removed.
+set -e
+cd "$(dirname "$0")"
+
+mode=user
+dir=
+remove=no
+for arg in "$@"; do
+    case "$arg" in
+        --system) mode=system ;;
+        --remove|--uninstall) remove=yes ;;
+        -h|--help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -*) echo "install: unknown option $arg (see ./install --help)" >&2; exit 2 ;;
+        *) dir="$arg" ;;
+    esac
+done
+
+# where it goes
+if [ -z "$dir" ]; then
+    if [ "$mode" = system ] || [ "$(id -u)" = 0 ]; then dir=/usr/local/bin; else dir="${HOME:?install: HOME is not set}/.local/bin"; fi
+fi
+case "$dir" in /*) ;; *) dir="$(pwd)/$dir" ;; esac
+share="$(dirname "$dir")/share/vtweather"
+
+# a command that writes in $1: plain if we can, sudo if not
+as_needed() {
+    probe="$1"; shift
+    while [ ! -d "$probe" ]; do probe=$(dirname "$probe"); done        # the nearest folder that exists decides if we may write
+    if [ -w "$probe" ]; then "$@"; elif command -v sudo >/dev/null 2>&1; then echo "install: $probe needs sudo"; sudo "$@"; else echo "install: cannot write to $probe (and there is no sudo)" >&2; exit 1; fi
+}
+
+if [ "$remove" = yes ]; then
+    if [ -e "$dir/vtweather" ]; then as_needed "$dir" rm -f "$dir/vtweather"; echo "removed $dir/vtweather"; else echo "nothing to remove: $dir/vtweather does not exist"; fi
+    if [ -d "$share" ]; then as_needed "$share" rm -f "$share/vtweather" "$share/basemap.bin"; as_needed "$(dirname "$share")" rmdir "$share"; echo "removed $share"; fi
+    exit 0
+fi
+
+# build it
+./m
+[ -x ./vtweather ] || { echo "install: the build did not make ./vtweather" >&2; exit 1; }
+
+# copy it (to a temporary name first, then renamed over: a running vtweather is not disturbed)
+put() {     # mode, from, to
+    as_needed "$(dirname "$3")" cp "$2" "$3.new"
+    as_needed "$(dirname "$3")" chmod "$1" "$3.new"
+    as_needed "$(dirname "$3")" mv -f "$3.new" "$3"
+}
+as_needed "$dir" mkdir -p "$dir"
+as_needed "$share" mkdir -p "$share"
+put 755 ./vtweather "$share/vtweather"
+put 644 ../data/basemap.bin "$share/basemap.bin"
+
+start=$(mktemp)
+trap 'rm -f "$start"' EXIT
+cat > "$start" <<EOF
+#!/bin/sh
+# Starts vtweather (written by its build/install). --settings and --basemap, if you give them, are used instead.
+share='$share'
+EOF
+cat >> "$start" <<'EOF'
+settings=yes
+basemap=yes
+for arg in "$@"; do
+    case "$arg" in
+        --settings) settings=no ;;
+        --basemap) basemap=no ;;
+    esac
+done
+if [ "$basemap" = yes ]; then set -- --basemap "$share/basemap.bin" "$@"; fi
+if [ "$settings" = yes ] && [ -n "$HOME" ]; then
+    config="${XDG_CONFIG_HOME:-$HOME/.config}/vtweather"
+    if [ ! -e "$config/settings.json" ]; then mkdir -p "$config" && echo '{}' > "$config/settings.json"; fi
+    set -- --settings "$config/settings.json" "$@"
+fi
+exec "$share/vtweather" "$@"
+EOF
+put 755 "$start" "$dir/vtweather"
+echo "installed: $dir/vtweather"
+
+# your settings and saved places, the first time (only for yourself: not when run as root)
+if [ "$(id -u)" != 0 ]; then
+    config="${XDG_CONFIG_HOME:-${HOME:?install: HOME is not set}/.config}/vtweather"
+    mkdir -p "$config"
+    for name in settings.json places.json; do
+        [ -e "$config/$name" ] && continue
+        for from in "./$name" "../$name"; do
+            if [ -f "$from" ]; then cp "$from" "$config/$name"; echo "copied $name to $config"; break; fi
+        done
+    done
+    [ -e "$config/settings.json" ] || echo '{}' > "$config/settings.json"
+fi
+
+# can it be found by name?
+case ":$PATH:" in
+    *":$dir:"*) echo "run it with:  vtweather" ;;
+    *)
+        echo
+        echo "note: $dir is not in your PATH, so typing vtweather will not find it yet."
+        echo "Add it (then open a new terminal):"
+        echo "    echo 'export PATH=\"$dir:\$PATH\"' >> ~/.profile"
+        echo "Until then:  $dir/vtweather"
+        ;;
+esac
