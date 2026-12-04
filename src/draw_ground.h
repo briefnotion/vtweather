@@ -1,6 +1,7 @@
-// Drawing the ground. Water is navy letters on a navy background: in colour, a plain navy block; without
-// colour, faint dots that hardly move. Land has no colour and no letters (it shows the terminal's own
-// background). Rivers, roads, state borders, country borders and the coast are lines of letters on it,
+// Drawing the ground. Water is a navy background with letters a little brighter, the colour of a wave top;
+// without colour, faint dots. Either way each changes now and then, on a time of its own.
+// Land has no colour and no letters (it shows the terminal's own background).
+// Rivers, roads, state borders, country borders and the coast are lines of letters on it,
 // kept dim (so the rain stands out) and each a step brighter than the last, so they differ even
 // without colour: blue (rivers), amber (roads, the major highways brighter), violet (states), pink
 // (countries) and tan (the coast).

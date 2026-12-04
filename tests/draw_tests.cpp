@@ -1,6 +1,7 @@
 // Tests for the cell grid and for drawing the rain.
 #include <algorithm>
 #include <cmath>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -180,6 +181,8 @@ void ground_tests() {
     vtw::draw_ground(ground, picture, blend);
 
     int water = 0, plain_land = 0, by_layers[8] = {0};
+    double slowest = 1, fastest = 0;
+    std::set<double> own;                                           // the water's shimmer values
     for (int row = 0; row < rows; row++)
         for (int col = 0; col < cols; col++) {
             const vtscreen::PicCell& c = picture.at(row, col);
@@ -187,13 +190,20 @@ void ground_tests() {
             const uint8_t f = ground.features_at(col, row);
             if (kind == vtw::Ground::Water) {
                 water++;
-                // navy letters on a navy background: the same colour, so in colour the letters cannot be seen
-                CHECK(c.r == 8 && c.g == 22 && c.b == 48);
-                CHECK(c.alt_lum == 1.0 && c.alt_r == c.r && c.alt_g == c.g && c.alt_b == c.b);
+                // a navy background, and letters a little brighter than it: the top of a wave
+                CHECK(c.alt_lum == 1.0 && c.alt_r == 8 && c.alt_g == 22 && c.alt_b == 48);
+                CHECK(c.r == 17 && c.g == 51 && c.b == 85);
+                CHECK(vtscreen::quant(c.r) > vtscreen::quant(c.alt_r) && vtscreen::quant(c.g) > vtscreen::quant(c.alt_g) &&
+                      vtscreen::quant(c.b) > vtscreen::quant(c.alt_b));           // still brighter once rounded for the terminal
                 // just above the first of the 16 brightness steps, so that without colour there are letters,
-                // and a shimmer that is not zero but as low as it gets
+                // and a shimmer of its own, in the water's range: one change in a whole number of 5 second ticks
                 CHECK(c.lum >= 1.0 / 16 && c.lum < 2.0 / 16);
-                CHECK(c.shimmer > 0 && c.shimmer <= 0.002);
+                CHECK(c.shimmer >= 0.001 && c.shimmer <= 0.01);
+                const double ticks = 1.0 / (12 * c.shimmer) / 5;
+                CHECK(std::fabs(ticks - std::round(ticks)) < 1e-9 && ticks > 1.5 && ticks < 16.5);
+                slowest = std::min(slowest, c.shimmer);
+                fastest = std::max(fastest, c.shimmer);
+                own.insert(c.shimmer);
                 CHECK(!c.text && blend.layers_at(row, col) == 0);
                 continue;
             }
@@ -215,10 +225,18 @@ void ground_tests() {
             CHECK_NEAR(c.shimmer, (e.layers - 1) * vtw::OVERLAP_SHIMMER, 1e-12);
         }
     CHECK(water > 500 && plain_land > 500);
+    CHECK(slowest < 0.0011 && fastest > 0.008 && own.size() >= 12);                 // spread over the whole range
+    vtscreen::Picture again;                                        // drawn afresh, every cell gets the same value
+    again.init(rows, cols);
+    vtw::LayerBlend again_blend(again);
+    vtw::draw_ground(ground, again, again_blend);
+    int moved = 0;
+    for (size_t i = 0; i < picture.cell.size(); i++) moved += picture.cell[i].shimmer != again.cell[i].shimmer;
+    CHECK(moved == 0);
     CHECK(by_layers[1] > 20 && by_layers[2] > 3 && by_layers[3] > 10 && by_layers[4] > 5);          // one, two, three and four layers
 
     // how it looks as letters. Without colour the water is faint dots and the land is empty (the other way
-    // round from how it was); with colour the water is one flat navy
+    // round from how it was)
     auto lines_of = [&](const std::string& text) {
         std::vector<std::string> lines;
         for (size_t at = 0; at < text.size();) {
@@ -265,21 +283,30 @@ void ground_tests() {
         }
     CHECK(single_cells > 20 && single_changed == 0);
     CHECK(overlap_cells > 20 && overlap_changed > overlap_cells * 7 / 10);
-    // the water hardly moves: the same ten seconds later, but it does move over a few minutes
-    const std::vector<std::string> ten = render(10.0);
-    int water_changed_in_ten = 0, water_changed_in_400 = 0;
-    const std::vector<std::string> four_hundred = render(400.0);
+    // each water cell on its own time: none has changed after 8 seconds, only some of them after 30, and
+    // nothing changes between one tick and the next
+    const std::vector<std::string> eight = render(8.0), thirty = render(30.0);
+    int changed_in_8 = 0, changed_in_30 = 0;
     for (int row = 0; row < rows; row++)
         for (int col = 0; col < cols; col++)
             if (ground.at(col, row) == vtw::Ground::Water) {
-                water_changed_in_ten += now[row][col] != ten[row][col];
-                water_changed_in_400 += now[row][col] != four_hundred[row][col];
+                changed_in_8 += now[row][col] != eight[row][col];
+                changed_in_30 += now[row][col] != thirty[row][col];
             }
-    CHECK(water_changed_in_ten == 0 && water_changed_in_400 > water / 10);
+    CHECK(changed_in_8 == 0 && changed_in_30 > water / 10 && changed_in_30 < water * 9 / 10);
+    auto water_differs = [&](double a, double b) {
+        const std::vector<std::string> at_a = render(a), at_b = render(b);
+        int differing = 0;
+        for (int row = 0; row < rows; row++)
+            for (int col = 0; col < cols; col++)
+                if (ground.at(col, row) == vtw::Ground::Water) differing += at_a[row][col] != at_b[row][col];
+        return differing;
+    };
+    CHECK(water_differs(0.0, 10.5) > 0 && water_differs(10.5, 14.9) == 0 && water_differs(14.9, 15.5) > 0);
 
-    // with colour, the letter colour and the background colour sent for water are the same
+    // with colour, the colours sent for water: the wave colour for the letters, the navy behind them
     const std::string coloured = vtscreen::render_plain(picture, rows, cols, 0.0, 30, true, false, false);
-    CHECK(coloured.find("38;2;0;17;51") != std::string::npos && coloured.find("48;2;0;17;51") != std::string::npos);
+    CHECK(coloured.find("38;2;17;51;85") != std::string::npos && coloured.find("48;2;0;17;51") != std::string::npos);
 }
 
 // ---- LayerBlend on its own
