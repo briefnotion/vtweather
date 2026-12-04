@@ -10,7 +10,6 @@ Command command_for_key(char key) {
         case 'd': case 'D': return Command::PanRight;
         case 'w': case 'W': return Command::PanUp;
         case 's': case 'S': return Command::PanDown;
-        case 'r': case 'R': return Command::Reset;
         case 'g': case 'G': return Command::ToggleGraticule;
         case 'n': case 'N': return Command::ToggleNames;
         case 'k': case 'K': return Command::ToggleLegend;
@@ -18,6 +17,7 @@ Command command_for_key(char key) {
         case 'h': case 'H': return Command::ToggleHeadingUp;
         case 'p': case 'P': return Command::TogglePen;
         case '/': case 'l': case 'L': return Command::OpenGoto;
+        case 'm': case 'M': return Command::SavePlace;
         default: return Command::None;
     }
 }
@@ -33,7 +33,8 @@ Command command_for_event(const Key& key) {
     }
 }
 
-void apply_command(Command command, View& view, const Settings& settings, UiState& ui) {
+// (r used to go back to a home place and zoom from the settings. Saved places took its place.)
+void apply_command(Command command, View& view, const Settings& /*settings*/, UiState& ui) {
     switch (command) {
         case Command::ZoomIn: view.zoom(ZOOM_STEP); break;
         case Command::ZoomOut: view.zoom(1 / ZOOM_STEP); break;
@@ -41,11 +42,6 @@ void apply_command(Command command, View& view, const Settings& settings, UiStat
         case Command::PanRight: view.pan_cells(PAN_STEP * view.cols(), 0); ui.follow = false; break;
         case Command::PanUp: view.pan_cells(0, -PAN_STEP * view.rows()); ui.follow = false; break;
         case Command::PanDown: view.pan_cells(0, PAN_STEP * view.rows()); ui.follow = false; break;
-        case Command::Reset:
-            view.set_centre(settings.home);
-            view.set_zoom_km(settings.zoom_km);
-            ui.follow = false;
-            break;
         case Command::ToggleGraticule: ui.graticule = !ui.graticule; break;
         case Command::ToggleNames: ui.names = !ui.names; break;
         case Command::ToggleLegend: ui.legend = !ui.legend; break;
@@ -53,6 +49,7 @@ void apply_command(Command command, View& view, const Settings& settings, UiStat
         case Command::ToggleFollow: ui.follow = !ui.follow; break;
         case Command::ToggleHeadingUp: ui.heading_up = !ui.heading_up; break;
         case Command::TogglePen: ui.pen = !ui.pen; break;
+        case Command::SavePlace: ui.form = new_place_form(view); break;
         case Command::None: break;
     }
 }

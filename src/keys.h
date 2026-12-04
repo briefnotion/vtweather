@@ -1,15 +1,16 @@
 // KeyReader: turns the characters the terminal sends into keys. Most keys are one character, but an
-// arrow key arrives as a short sequence (Escape, [ or O, and a letter, such as ESC [ A for up), and
+// arrow key arrives as a short sequence (Escape, [ or O, and a letter, such as ESC [ A for up; Delete is ESC [ 3 ~), and
 // Enter and Backspace come as different characters on different terminals. A lone Escape and the
 // start of an arrow sequence look the same until the next character shows up, so call flush() after
 // the characters of one frame have been fed: an Escape that nothing followed is then a real Escape.
 #pragma once
 
 #include <deque>
+#include <string>
 
 namespace vtw {
 
-enum class KeyKind { None, Char, Up, Down, Left, Right, Escape, Enter, Backspace };
+enum class KeyKind { None, Char, Up, Down, Left, Right, Escape, Enter, Backspace, Tab, Delete };
 
 struct Key {
     KeyKind kind = KeyKind::None;
@@ -28,6 +29,7 @@ private:
     void plain(char c);
 
     State state_ = State::Plain;
+    std::string parameters_;            // the digits of the sequence being read
     std::deque<Key> keys_;
 };
 

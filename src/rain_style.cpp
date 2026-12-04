@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "draw_radar.h"
 #include "rain_contours.h"
 
 namespace vtw {
@@ -28,10 +29,18 @@ RainStyle rain_style(int band, bool white) {
     return style;
 }
 
+RainTint rain_tint(int dbz) {
+    const RainLook look = rain_look(dbz);
+    return {(int)std::lround(look.r * TINT_SHARE), (int)std::lround(look.g * TINT_SHARE), (int)std::lround(look.b * TINT_SHARE)};
+}
+
+// Retired: the tint used to be a share of the band's own colour, one of four.
+#if 0
 RainTint rain_tint(int band) {
     band = std::max(0, std::min(RAIN_BANDS - 1, band));
     return {(int)std::lround(BAND_COLOUR[band][0] * TINT_SHARE), (int)std::lround(BAND_COLOUR[band][1] * TINT_SHARE),
             (int)std::lround(BAND_COLOUR[band][2] * TINT_SHARE)};
 }
+#endif
 
 }  // namespace vtw

@@ -217,9 +217,9 @@ void draw_rain_tints(const CellGrid& grid, const RadarFrame& frame, vtscreen::Pi
     if (frame.width <= 0) return;
     for (int row = 0; row < grid.rows() && row < picture.rows; row++)
         for (int col = 0; col < grid.cols() && col < picture.cols; col++) {
-            const int band = rain_band_of(frame.strongest_in(grid.box(col, row)));
-            if (band < 0) continue;
-            const RainTint tint = rain_tint(band);
+            const int dbz = frame.strongest_in(grid.box(col, row));
+            if (dbz == 0) continue;                                       // any echo, also one too faint for a contour line
+            const RainTint tint = rain_tint(dbz);
             vtscreen::PicCell& cell = picture.at(row, col);
             cell.alt_lum = 1.0;
             cell.alt_r = tint.r; cell.alt_g = tint.g; cell.alt_b = tint.b;

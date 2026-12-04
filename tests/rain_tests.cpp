@@ -472,15 +472,16 @@ int main() {
         // the colours go from green through yellow and orange to magenta
         CHECK(rain_style(0, false).g > rain_style(0, false).r && rain_style(1, false).r > 200 && rain_style(1, false).g > 200);
         CHECK(rain_style(2, false).r > 200 && rain_style(2, false).g < 150 && rain_style(3, false).b > 150 && rain_style(3, false).r > 150);
-        // tints: a dim version of the same colour, so that text and the map's lines show over them
-        for (int k = 0; k < RAIN_BANDS; k++) {
-            const RainTint t = rain_tint(k);
-            const RainStyle s = rain_style(k, false);
-            CHECK(t.r <= s.r * 0.4 && t.g <= s.g * 0.4 && t.b <= s.b * 0.4);
+        // tints: a dim version of the colour the letters have at that strength, so that text and the map's lines show over them
+        for (int dbz = 1; dbz <= 70; dbz++) {
+            const RainTint t = rain_tint(dbz);
+            const RainLook look = rain_look(dbz);
+            CHECK(std::abs(t.r - look.r * 0.30) <= 0.5 && std::abs(t.g - look.g * 0.30) <= 0.5 && std::abs(t.b - look.b * 0.30) <= 0.5);
             CHECK(t.r + t.g + t.b > 20);
-            CHECK(std::max({t.r, t.g, t.b}) < 90);
+            CHECK(std::max({t.r, t.g, t.b}) <= 76);                      // 0.30 of 255 at the very most
         }
-        CHECK(rain_tint(-1).g == rain_tint(0).g && rain_tint(9).b == rain_tint(3).b);
+        // finer than the four bands: strengths inside one band differ
+        CHECK(rain_tint(16).g != rain_tint(28).g || rain_tint(16).r != rain_tint(28).r);
     }
 
     // ---- dashes ----
@@ -678,7 +679,7 @@ int main() {
         grid_line.lum = 0.18;
         picture.cell[(size_t)5 * picture.cols + 2] = grid_line;
         draw_rain_tints(grid, frame, picture);
-        const RainTint light = rain_tint(0), severe = rain_tint(3);
+        const RainTint light = rain_tint(frame.strongest_in(grid.box(5, 7))), severe = rain_tint(frame.strongest_in(grid.box(35, 7)));
         auto cell = [&](int row, int col) { return picture.cell[(size_t)row * picture.cols + col]; };
         CHECK(cell(7, 5).alt_lum == 1.0 && cell(7, 5).alt_r == light.r && cell(7, 5).alt_g == light.g && cell(7, 5).alt_b == light.b);
         CHECK(cell(7, 35).alt_r == severe.r && cell(7, 35).alt_g == severe.g && cell(7, 35).alt_b == severe.b);
@@ -792,7 +793,20 @@ int main() {
             CHECK(white.lines[(size_t)k].key_colour.r == 255 && white.lines[(size_t)k].key_colour.g == 255);
         }
         CHECK(white.lines[0].key == "· · · ·" && white.lines[1].key == "───────" && white.lines[2].key == "╱╱╱╱╱╱╱" && white.lines[3].key == "╳╳╳╳╳╳╳");
-        CHECK(card_size(white, 100).rows == PEN_LEGEND_ROWS && card_size(colour, 100).rows == PEN_LEGEND_ROWS);
+        CHECK(card_size(white, 100).rows == PEN_LEGEND_ROWS && card_size(colour, 100).rows == PEN_LEGEND_COLOUR_ROWS);
+        // in colour only: the strip of background tints, with no letters, faint to severe
+        CHECK(white.strip.empty() && (int)colour.strip.size() == PEN_TINT_STRIP);
+        CHECK(colour.strip.front().background && colour.strip.front().colour.b == rain_tint(5).b && colour.strip.back().colour.r == rain_tint(60).r);
+        {
+            vtscreen::Picture p;
+            p.init(29, 100);
+            CHECK(draw_card(p, colour, Corner::BottomRight, 0));
+            const int row = p.rows - 2, left = 100 - CARD_MARGIN - card_size(colour, 100).cols + 2;
+            for (int i = 0; i < PEN_TINT_STRIP; i++) {
+                const vtscreen::PicCell& c = p.cell[(size_t)row * p.cols + left + i];
+                CHECK(!c.text && c.lum == 0 && c.alt_lum == 1 && c.alt_r == colour.strip[(size_t)i].colour.r && c.alt_g == colour.strip[(size_t)i].colour.g);
+            }
+        }
         // drawn in the bottom right corner, and the stack at the top keeps clear of it
         const View view = make_view(100, 30, 40, -100, 300);
         Settings settings;
@@ -800,7 +814,7 @@ int main() {
             vtscreen::Picture p;
             p.init(30, 100);
             draw_cards(p, view, settings, "", "", true, true, true, nullptr, false, mode);
-            const int bottom = p.bar_row() - 1;                                       // the last row above the bar
+            const int bottom = p.rows - 1;
             bool legend_text = false;
             for (int r = bottom - PEN_LEGEND_ROWS + 1; r <= bottom; r++)
                 for (int c = 60; c < 100; c++) legend_text |= p.cell[(size_t)r * p.cols + c].text;
@@ -1384,11 +1398,11 @@ int main() {
         const CellGrid grid(view);
         const RadarFrame frame = make_frame(view.box(0.0), 200, 150, [](int, int) { return 55; });
         vtscreen::Picture picture;
-        picture.init(16, 40);                                                       // the map's 15 rows and the bar row
+        picture.init(16, 40);                                                       // more rows than the map's 15
         draw_rain_tints(grid, frame, picture);
         for (int col = 0; col < 40; col++) {
             CHECK(picture.cell[(size_t)14 * picture.cols + col].alt_lum == 1.0);
-            CHECK(picture.cell[(size_t)15 * picture.cols + col].alt_lum == 0 && picture.cell[(size_t)15 * picture.cols + col].alt_r == 0);   // the bar row is not tinted
+            CHECK(picture.cell[(size_t)15 * picture.cols + col].alt_lum == 0 && picture.cell[(size_t)15 * picture.cols + col].alt_r == 0);   // a row below the map is not tinted
         }
     }
 

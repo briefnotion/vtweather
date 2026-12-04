@@ -28,7 +28,7 @@
 namespace vtw {
 
 constexpr double HELP_SECONDS = 30;        // how long the keys card stays after the last key press
-constexpr int CARDS_FREE_ROWS_AT_BOTTOM = 4;     // the rain card takes the last four rows above the status bar
+constexpr int CARDS_FREE_ROWS_AT_BOTTOM = 4;     // the rain card takes the bottom four rows
 
 // When the cards that come and go are shown.
 struct CardsState {
@@ -48,9 +48,12 @@ Card help_card();
 Card notes_card(const std::string& notes);       // one line per note (the notes are separated by newlines)
 Card legend_card();                              // the key to the rain
 // The key to the rain when the pen draws it as contour lines (see rain_pen.h): the four bands, each with a sample of its fill (dots,
-// lines, slanting lines, both ways), in the band's colour, or white if white is true.
+// lines, slanting lines, both ways), in the band's colour, or white if white is true. In colour there is also a strip of the
+// background tints, faint rain on the left to severe on the right.
 Card pen_legend_card(bool white);
-constexpr int PEN_LEGEND_ROWS = 6;               // its height with the frame: the top right stack keeps clear of that many rows at the bottom
+constexpr int PEN_LEGEND_ROWS = 6;               // its height with the frame without colour: the top right stack keeps clear of that
+constexpr int PEN_LEGEND_COLOUR_ROWS = 7;        // many rows at the bottom, and of one more in colour, for the strip
+constexpr int PEN_TINT_STRIP = 16;               // the cells in the strip
 
 // The driving card: what the GPS says, in miles per hour and feet. With a fix it has the position, the speed (and
 // the heading while the car counts as moving) and the height and satellites; with no fix, or when the data is lost

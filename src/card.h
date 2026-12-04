@@ -34,10 +34,12 @@ struct CardLine {
 };
 
 // One cell of a strip: a cell of the map's own kind (brightness and colour, so it shows the letter and
-// colour it would on the map; it holds still).
+// colour it would on the map; it holds still). With background true it has no letter: colour is the
+// colour behind the cell (how the rain's tint shows on the map).
 struct Swatch {
     double brightness;
     Rgb colour;
+    bool background = false;
 };
 
 struct Card {
@@ -64,7 +66,7 @@ struct CardSize {
 CardSize card_size(const Card& card, int picture_cols);
 
 // Draw the card in a corner, row_offset rows in from the top (for the top corners) or up from the
-// last row above the status bar (for the bottom corners). That is how cards are stacked: the next
+// bottom row (for the bottom corners). That is how cards are stacked: the next
 // one starts at the offset plus the height of this one. Draws nothing and returns false if the card
 // does not fit on the picture.
 bool draw_card(vtscreen::Picture& picture, const Card& card, Corner corner, int row_offset);

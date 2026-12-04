@@ -26,7 +26,7 @@ namespace vtw {
 // Cells no line may pass through: cols * rows bytes, row by row, 1 = blocked.
 using Blocked = std::vector<uint8_t>;
 
-// The cells of a picture that have text in them (a letter the scene chose), in the map's rows (the status bar is not one).
+// The cells of a picture that have text in them (a letter the scene chose), in the map's rows.
 Blocked blocked_cells(const vtscreen::Picture& picture, int cols, int rows);
 
 // Cut a line (a list of positions in cells) down to the parts that are inside the cols x rows cells and not in a blocked

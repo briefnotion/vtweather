@@ -38,7 +38,8 @@ endif()
 
 set(VTWEATHER_SOURCES src/settings.cpp src/view.cpp src/draw_grid.cpp src/request_policy.cpp src/fetch.cpp src/inflate.cpp src/png.cpp src/radar_frame.cpp src/radar_source.cpp src/radar_worker.cpp
     src/radar_scheduler.cpp src/radar_cache.cpp src/store.cpp src/radar_feed.cpp src/cell_grid.cpp src/draw_radar.cpp src/input.cpp src/basemap.cpp src/ground_map.cpp src/draw_ground.cpp
-    src/place_labels.cpp src/draw_places.cpp src/keys.cpp src/prompt.cpp src/layers.cpp src/card.cpp src/cards.cpp src/gps_feed.cpp src/car.cpp src/orientation.cpp src/pen_map.cpp src/pen_support.cpp src/rain_contours.cpp src/rain_pen.cpp src/rain_style.cpp)
+    src/place_labels.cpp src/draw_places.cpp src/keys.cpp src/prompt.cpp src/layers.cpp src/card.cpp src/cards.cpp src/gps_feed.cpp src/car.cpp src/orientation.cpp src/pen_map.cpp src/pen_support.cpp src/rain_contours.cpp src/rain_pen.cpp src/rain_style.cpp
+    src/coords.cpp src/my_places.cpp src/place_form.cpp)
 
 set(VTWEATHER_SOURCES_NO_MAIN ${VTWEATHER_SOURCES})
 add_executable(vtweather src/main.cpp ${VTWEATHER_SOURCES})
@@ -59,7 +60,7 @@ target_link_libraries(gps_sim PRIVATE nlohmann_json::nlohmann_json Threads::Thre
 option(VTWEATHER_TESTS "Build the test programs and the map maker" ON)
 if(VTWEATHER_TESTS)
 enable_testing()
-add_executable(vtweather_tests tests/tests.cpp src/settings.cpp src/view.cpp src/request_policy.cpp src/radar_scheduler.cpp src/radar_cache.cpp src/radar_frame.cpp src/png.cpp src/inflate.cpp src/input.cpp src/keys.cpp src/prompt.cpp src/basemap.cpp)
+add_executable(vtweather_tests tests/tests.cpp src/settings.cpp src/view.cpp src/request_policy.cpp src/radar_scheduler.cpp src/radar_cache.cpp src/radar_frame.cpp src/png.cpp src/inflate.cpp src/input.cpp src/keys.cpp src/prompt.cpp src/coords.cpp src/place_form.cpp src/basemap.cpp)
 target_include_directories(vtweather_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(vtweather_tests PRIVATE nlohmann_json::nlohmann_json)
 add_test(NAME vtweather_tests COMMAND vtweather_tests)
@@ -116,14 +117,14 @@ target_compile_definitions(vtweather_ground_tests PRIVATE VTW_DATA_DIR="${CMAKE_
 add_test(NAME vtweather_ground_tests COMMAND vtweather_ground_tests)
 
 # the pen map: the map's lines as pen lines, kept clear of text, and what the terminal's answers lead to
-add_executable(vtweather_pen_tests tests/pen_tests.cpp src/pen_map.cpp src/pen_support.cpp src/draw_ground.cpp src/ground_map.cpp src/layers.cpp src/basemap.cpp src/view.cpp src/input.cpp src/keys.cpp src/prompt.cpp src/settings.cpp src/rain_contours.cpp src/rain_pen.cpp src/rain_style.cpp src/radar_frame.cpp src/png.cpp src/inflate.cpp src/cell_grid.cpp)
+add_executable(vtweather_pen_tests tests/pen_tests.cpp src/pen_map.cpp src/pen_support.cpp src/draw_ground.cpp src/ground_map.cpp src/layers.cpp src/basemap.cpp src/view.cpp src/input.cpp src/keys.cpp src/prompt.cpp src/coords.cpp src/place_form.cpp src/settings.cpp src/rain_contours.cpp src/rain_pen.cpp src/rain_style.cpp src/radar_frame.cpp src/png.cpp src/inflate.cpp src/cell_grid.cpp src/draw_radar.cpp)
 target_include_directories(vtweather_pen_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(vtweather_pen_tests PRIVATE VTW_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data" VTW_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(vtweather_pen_tests PRIVATE nlohmann_json::nlohmann_json)
 add_test(NAME vtweather_pen_tests COMMAND vtweather_pen_tests)
 
 # the rain as contour lines: the bands, following a level through a lattice, line styles, the pen drawing, tints, the key
-add_executable(vtweather_rain_tests tests/rain_tests.cpp src/pen_map.cpp src/pen_support.cpp src/draw_ground.cpp src/ground_map.cpp src/layers.cpp src/basemap.cpp src/view.cpp src/input.cpp src/keys.cpp src/prompt.cpp src/settings.cpp src/rain_contours.cpp src/rain_pen.cpp src/rain_style.cpp src/radar_frame.cpp src/png.cpp src/inflate.cpp src/cell_grid.cpp
+add_executable(vtweather_rain_tests tests/rain_tests.cpp src/pen_map.cpp src/pen_support.cpp src/draw_ground.cpp src/ground_map.cpp src/layers.cpp src/basemap.cpp src/view.cpp src/input.cpp src/keys.cpp src/prompt.cpp src/coords.cpp src/place_form.cpp src/settings.cpp src/rain_contours.cpp src/rain_pen.cpp src/rain_style.cpp src/radar_frame.cpp src/png.cpp src/inflate.cpp src/cell_grid.cpp
                src/card.cpp src/cards.cpp src/draw_radar.cpp src/car.cpp src/gps_feed.cpp)
 target_include_directories(vtweather_rain_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(vtweather_rain_tests PRIVATE VTW_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data" VTW_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data" VTW_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
@@ -143,7 +144,7 @@ target_link_libraries(vtweather_store_tests PRIVATE nlohmann_json::nlohmann_json
 add_test(NAME vtweather_store_tests COMMAND vtweather_store_tests)
 
 # reading keys and the go-to prompt
-add_executable(vtweather_prompt_tests tests/prompt_tests.cpp src/keys.cpp src/prompt.cpp src/basemap.cpp src/view.cpp)
+add_executable(vtweather_prompt_tests tests/prompt_tests.cpp src/keys.cpp src/prompt.cpp src/coords.cpp src/basemap.cpp src/view.cpp)
 target_include_directories(vtweather_prompt_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(vtweather_prompt_tests PRIVATE VTW_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
 add_test(NAME vtweather_prompt_tests COMMAND vtweather_prompt_tests)
@@ -186,4 +187,12 @@ add_executable(vtweather_orientation_tests tests/orientation_tests.cpp src/orien
 target_include_directories(vtweather_orientation_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(vtweather_orientation_tests PRIVATE nlohmann_json::nlohmann_json)
 add_test(NAME vtweather_orientation_tests COMMAND vtweather_orientation_tests)
+
+# your own places: typed coordinates, the file, the card, the prompt and the drawing
+add_executable(vtweather_my_places_tests tests/my_places_tests.cpp src/coords.cpp src/my_places.cpp src/place_form.cpp src/prompt.cpp
+               src/input.cpp src/keys.cpp src/draw_places.cpp src/place_labels.cpp src/basemap.cpp src/view.cpp)
+target_include_directories(vtweather_my_places_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_definitions(vtweather_my_places_tests PRIVATE VTW_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+target_link_libraries(vtweather_my_places_tests PRIVATE nlohmann_json::nlohmann_json)
+add_test(NAME vtweather_my_places_tests COMMAND vtweather_my_places_tests)
 endif()  # VTWEATHER_TESTS

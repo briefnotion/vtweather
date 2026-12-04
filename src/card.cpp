@@ -130,8 +130,8 @@ bool draw_card(vtscreen::Picture& picture, const Card& card, Corner corner, int 
     const bool right = corner == Corner::TopRight || corner == Corner::BottomRight;
     const bool bottom = corner == Corner::BottomLeft || corner == Corner::BottomRight;
     const int left = right ? picture.cols - CARD_MARGIN - layout.width : CARD_MARGIN;
-    const int top = bottom ? picture.bar_row() - row_offset - layout.height : row_offset;
-    if (left < 0 || top < 0 || top + layout.height > picture.bar_row()) return false;
+    const int top = bottom ? picture.rows - row_offset - layout.height : row_offset;
+    if (left < 0 || top < 0 || top + layout.height > picture.rows) return false;
 
     const Rgb line = card.border_colour, bg = card.background;
     const int inner = layout.width - 2;
@@ -170,6 +170,10 @@ bool draw_card(vtscreen::Picture& picture, const Card& card, Corner corner, int 
             cell.shimmer = 0;
             cell.alt_lum = 1;
             cell.alt_r = bg.r; cell.alt_g = bg.g; cell.alt_b = bg.b;
+            if (swatch.background) {
+                cell.lum = 0;
+                cell.alt_r = swatch.colour.r; cell.alt_g = swatch.colour.g; cell.alt_b = swatch.colour.b;
+            }
         }
     }
 

@@ -6,7 +6,7 @@ namespace vtw {
 
 namespace {
 
-const double CAR_R = 255, CAR_G = 255, CAR_B = 255;        // the car is white, the home + is yellow
+const double CAR_R = 255, CAR_G = 255, CAR_B = 255;        // the car is white
 const double BACK_R = 10, BACK_G = 14, BACK_B = 22;        // behind it, the dark of the cards, so it reads over the rain
 
 // An angle brought to 0 up to 360.
@@ -64,7 +64,7 @@ void draw_car(const View& view, const Car& car, vtscreen::Picture& picture) {
     view.to_cell(car.position(), col, row);
     if (col < 0 || row < 0 || col >= view.cols() || row >= view.rows()) return;
     const int c = (int)col, r = (int)row;
-    if (r >= picture.bar_row() || c >= picture.cols) return;
+    if (r >= picture.rows || c >= picture.cols) return;
     picture.text(r, c, car.arrow() ? arrow_glyph(car.heading(), view.heading()) : "+", CAR_R, CAR_G, CAR_B);
     vtscreen::PicCell& cell = picture.at(r, c);
     cell.alt_lum = 1;

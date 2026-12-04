@@ -3,6 +3,9 @@ build/
 
 # your own settings (a place name and coordinates): never committed, see settings.sample.json
 settings.json
+# your saved places (and the half-written copy, should a save be cut off): never committed
+places.json
+places.json.tmp
 
 # the Natural Earth files the base map is made from (see tools/get_natural_earth.sh)
 tools/natural_earth/

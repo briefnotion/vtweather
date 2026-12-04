@@ -43,11 +43,12 @@ Three steps, each a block you can paste into a terminal as it is.
 
 It needs an internet connection for the radar. Without one it still draws the map.
 
-- **First run:** press `/` and type the name of your city, then Enter. The map and the
+- **First run:** press `/` and type the name of your city (or a latitude and longitude), then Enter.
+  `m` saves where you are looking as a place of your own. The map and the
   zoom you leave it on are remembered for next time. `+` and `-` zoom, `w a s d` or the
   arrow keys move, `q` quits (all the keys are under "Keys" below).
 - **Run it again later:** `cd ~/vtweather && ./build/vtweather`
-- **Your home, and a contact for the data service:** `cp settings.sample.json settings.json`
+- **Where it starts the first time, and a contact for the data service:** `cp settings.sample.json settings.json`
   and edit it (see "Settings"). `settings.json` is never committed.
 - **The plain Linux text console** (no desktop) has no colours: add `--no-color`. The
   letters then tell the story on their own.
@@ -91,12 +92,12 @@ it: the notes card on screen says what was wrong and what was used instead (see 
 
 | setting | meaning |
 |---|---|
-| `location` | `name`, `lat`, `lon`: where the map is centred, in degrees (north and east positive; the latitude is limited to 80 either way) |
-| `zoom_km` | the ground distance across the screen, 2 to 6000 km |
+| `location` | `lat`, `lon`: where the map starts when there is no remembered view, in degrees (north and east positive; the latitude is limited to 80 either way). A `name` may be there too; it is not shown |
+| `zoom_km` | the ground distance across the screen at that first start, 2 to 6000 km |
 | `cell_aspect` | how many times taller than wide a terminal cell is, 1 to 3 (2.0 suits most) |
 | `refresh_minutes` | how often to ask for new radar, never less than 5: the radar updates about that often and the data comes from a free service |
 | `user_agent_contact` | optional, how a data service can reach you; sent in the User-Agent |
-| `remember_view` | `true` (the default): start where you were looking last time; `r` still goes to `location` |
+| `remember_view` | `true` (the default): start where you were looking last time |
 | `cache_dir` | where pictures and the last view are kept; empty means the usual place (see below) |
 | `gps_file` | the file the GPS position is read from (see "The GPS"); `/dev/shm/exchange/gps.json` by default, empty means no GPS |
 | `moving_mph` | the speed at and above which the car counts as moving, 1 to 30 (5 by default; see "The car on the map") |
@@ -139,10 +140,10 @@ checksum) and refuses anything odd with a reason, since the pictures come off th
 | `+` or `=` | zoom in (each press shows 80 % of the distance; the closest is 2 km across) |
 | `-` or `_` | zoom out (the widest is 6000 km) |
 | `w` `a` `s` `d`, or the arrow keys | move the view up (north), left, down, right, by a tenth of the screen; hold a key to keep moving |
-| `/` or `l` | go to a city: type part of its name, the matches are listed (the biggest first), Up and Down choose one, Enter goes there and Escape gives up |
-| `f` | follow the car: the map stays centred on it (needs the GPS, see "The GPS"). Any move of your own, the move keys, `r` or going to a city, stops following; `f` again starts it and the map jumps back to the car. Zooming keeps following. It starts off, and is not remembered between runs |
+| `/` or `l` | go to a place: type part of a city's or a saved place's name, or a latitude and longitude; Up and Down choose, Enter goes there and Escape gives up (see "Going to a place") |
+| `m` | save a place of your own (see "Your own places") |
+| `f` | follow the car: the map stays centred on it (needs the GPS, see "The GPS"). Any move of your own, the move keys or going to a place, stops following; `f` again starts it and the map jumps back to the car. Zooming keeps following. It starts off, and is not remembered between runs |
 | `h` | heading up: turn the map so the way the car is going is up the screen, like a car's navigation screen. It turns only while the map follows the car (`f`) and the car is moving; when you slow down or stop, it turns back to north up by itself, and again when you move off. North up is the default, and `h` is not remembered between runs |
-| `r` | back to the place and zoom in your settings |
 | `g` | show or hide a grid of latitude and longitude lines |
 | `n` | show or hide the city names |
 | `k` | show or hide the rain card, the key to the rain (a strip from light to heavy, in the lower right) |
@@ -164,11 +165,12 @@ reads over the map. Without colour the frames and the text are still there.
 
 | card | where | shows |
 |---|---|---|
-| view | top right, always | titled with the place name from your settings; the centre of the map, how far across it is and how far each column is ("572 km across, 4.93 km per column"), how the radar is doing (the scan time, how old, or why an update failed), and which way is up ("north up", or where north is when the map is turned) |
+| view | top right, always | titled "vtweather"; the centre of the map, how far across it is and how far each column is ("572 km across, 4.93 km per column"), how the radar is doing (the scan time, how old, or why an update failed), and which way is up ("north up", or where north is when the map is turned) |
 | notes | under the view card | warnings from starting up, in amber (a settings file that was not found, a missing base map): until your first key press |
-| keys | under that | the keys, one to a row: at the start, and for 30 seconds after any key press, so it is there while you are zooming and moving and goes away when you are not; not while the go-to prompt is open |
+| keys | under that | the keys, one to a row: at the start, and for 30 seconds after any key press, so it is there while you are zooming and moving and goes away when you are not; not while the go-to prompt or the card for a place is open |
+| save place / change place | top left, after `m` or Tab on a saved place | the name, latitude and longitude being typed (see "Your own places") |
 | driving | bottom left, when there is a GPS file | (titled "driving, following" while the map follows the car) what the GPS says, in miles per hour and feet: the position, the speed (and the heading while moving), the height and the satellites; amber for "no fix yet", "lost, nothing for 13 s" and "unreadable" |
-| rain | bottom right | the key to the rain: with the pen's lines, the fill of each band (dots, lines, slanting lines, both ways) in its colour; otherwise a strip from light to heavy rain in the same letters and colours as the map (`k` shows and hides it); only when a radar picture is on screen and the screen is at least 70 x 16 |
+| rain | bottom right | the key to the rain: with the pen's lines, the fill of each band (dots, lines, slanting lines, both ways) in its colour, and in colour a strip of the background colours, faint to severe; otherwise a strip from light to heavy rain in the same letters and colours as the map (`k` shows and hides it); only when a radar picture is on screen and the screen is at least 70 x 16 |
 
 Long lines wrap (a card is at most 44 characters of text wide). A card that does not fit under the
 ones above it is left out, the notes before the keys, and the stack stops short of the rain card.
@@ -219,12 +221,12 @@ is noise. So the car has two looks, decided by its speed (`moving_mph` in the se
   car does.
 
 There is a gap so that it does not flicker around the limit: it turns on at 5 mph and off again only below 3.
-The home marker stays a yellow `+`. The marker is only drawn while there is a fix, and the first fix, or a fix that
+The marker is only drawn while there is a fix, and the first fix, or a fix that
 comes back after being lost, always starts from the live position (a held position from long ago is no use). The
 driving card still shows the live speed and position, drift and all.
 
 Press `f` to follow the car: the map is kept centred on the marker (so a held position does not crawl either), and the
-driving card's title says "driving, following". Any move of your own stops it (the move keys, `r`, going to a city),
+driving card's title says "driving, following". Any move of your own stops it (the move keys, going to a place),
 and `f` starts it again from wherever the car is. Zooming keeps following. While there is no fix the map stays where it
 is, and carries on following when the fix is back. Following starts off each time the program starts.
 
@@ -245,7 +247,7 @@ desktop computer), and only while it is turning.
 (see "The GPS"), once a second, so you can watch vtweather's driving card and car marker at your desk. It is built
 with the program (`build/gps_sim`). Run it in one terminal and vtweather in another:
 
-    ./build/gps_sim                          start where settings.json says home is
+    ./build/gps_sim                          start at the `location` in settings.json
     ./build/vtweather
 
 The drive repeats every 165 seconds, after the first seconds with no fix: pulling away, cruising at 50 mph, a right
@@ -262,16 +264,36 @@ seconds, since something else (rasfled2) is writing it; do not run the two toget
 writer are in `tools/gps_sim_route.h`; the tests (`gps_sim_tests`) read what it writes with the real reader and run
 the whole drive through the car.
 
-## Going to a place by name
+## Going to a place
 
-Press `/` (or `l`) and type part of a city's name, such as `wich` or `portland`. The cities that
-match are listed above the line you are typing (those that start with what you typed first, the
-biggest first), with their latitude and longitude, because several places can share a name. Up and
-Down choose one, Enter moves the view there (zooming in to 150 km across if you were further out
-than 400 km) and Escape closes the prompt. While it is open a `q` is a letter like any other, so the
-program does not quit. The names come from the base map's own list of about 2300 cities, so this
-works offline and asks nobody anything. Arrow keys work through the escape sequences a Linux
+Press `/` (or `l`) and type part of a name, such as `wich` or `portland`. What matches is listed above the line
+you are typing, with its latitude and longitude, because several places can share a name: your own saved places
+first (marked `*`, in the order of the alphabet), then cities (those that start with what you typed first, the
+biggest first). With nothing typed yet, your own places are listed. Up and Down choose one, Enter moves the view
+there and Escape closes the prompt. A saved place comes back at the zoom it was saved at; a city keeps your zoom,
+or zooms in to 150 km across if you were further out than 400 km. While the prompt is open a `q` is a letter like
+any other, so the program does not quit. The city names come from the base map's own list of about 2300, so this
+works offline and asks nobody anything. Arrow, Delete and Tab keys work through the escape sequences a Linux
 terminal sends; they are not read on Windows yet.
+
+You can also type a latitude and longitude, in decimal degrees, with letters or with signs: `37.69, -97.34`,
+`37.69 -97.34` or `37.69N 97.34W`. Without letters the latitude comes first. A letter and a minus sign on the same
+number is refused, since it is not clear what was meant. The line above says where Enter will go, or what is wrong.
+The map reaches 80 degrees north and south.
+
+## Your own places
+
+Press `m` and a card opens with a name, a latitude and a longitude. The two numbers start as the middle of the map
+(which is the car, while the map follows it), and can be changed: Backspace rubs out, Tab or the arrows move between
+the lines, Enter saves and Escape gives up. The zoom of the moment is saved with the place without being asked for.
+
+Saved places are on the map at every zoom, a `*` and the name, in their own colour (a city whose name would run into
+one is left out). To change or remove one, press `/`, choose it, and press Tab for its card or Delete (then `y`) to
+remove it.
+
+They are kept in `places.json`, next to your settings file (in the folder you run vtweather from, unless `--settings`
+names one elsewhere). It is yours: it is in `.gitignore`, and `--no-cache` does not affect it. A file that cannot be
+read in full is never written over; the notes card says so, and saving works again once the file is fixed or moved.
 
 ## Kept between runs
 
@@ -284,7 +306,7 @@ The program keeps two things on disk, in a folder of its own, `~/.cache/vtweathe
   are not loaded;
 - where you were looking: the centre, the zoom, and whether the grid and the names were on. It is
   saved every 30 seconds and when you quit, and loaded when you start (unless `remember_view` is
-  `false`). `r` goes back to the place in your settings.
+  `false`).
 
 Both files tell a little about where you live, which is why they are kept out of the repository.
 `--no-cache` turns all of this off for one run: nothing is read or written. A missing or damaged
@@ -344,9 +366,10 @@ The terminal is asked once at start-up (vtpen's probe, about a second at most). 
 covers the whole map: it starts at the top left of the window and is never stretched, and xterm limits it to its `maxGraphicSize`
 (1000 x 1000 unless you raise it, for example `xterm -ti 340 -xrm 'XTerm*maxGraphicSize: 1920x1080' -xrm 'XTerm*regisScreenSize: 1920x1080'`,
 and `XTerm*allowWindowOps: true` so it tells the size of a character cell). If it does not cover the map but Sixel works, Sixel is used; if
-neither works, or the terminal does not answer, the map is letters, exactly as before.
+neither works, or the terminal does not answer, the map is letters, exactly as before. With Sixel the bottom row of the window has
+no lines: a picture there could make the terminal scroll.
 
-Lines never run through text: every cell that has a letter of the program's own in it (a card, a city name, the go-to prompt, the car) is
+Lines never run through text: every cell that has a letter of the program's own in it (a card, a name, the go-to prompt, the car) is
 kept clear, and a line is cut where it would cross one. A line along the edge of what a level of the map file covers (where the file was cut) is
 not drawn as a coast. Which lines show follows the zoom, as for the letters (roads below 250 km across, highways below 1000), and the
 level of detail too. The lines are made again only when the view, the size of the window or those cells change, and at most ten
@@ -372,7 +395,8 @@ shows through:
 The bands are drawn light first and severe last, so the heavier ones are on top and the patterns pile up: the area of heavy rain has the dots, the
 horizontal lines and the slanting ones, and severe rain is hatched both ways. The map's own lines (coast, borders, rivers, roads) are drawn after
 all of them, on top, so the borders stay visible and look as if they shine under the radar. Colour and no colour are drawn by the same code: with
-`--no-color` the lines and fills are all white. (In colour the cells under the rain also get a dim tint of the band's colour.) Rain that runs
+`--no-color` the lines and fills are all white. (In colour the cells under the rain also get a dim background colour that follows the strength smoothly, from pale blue
+through green, yellow, orange and red to magenta, the scale the letters use; echoes too faint for a contour line get it too.) Rain that runs
 off the edge of the screen is a loop that goes round outside it (the lattice has a ring of nothing round it), which is what gives it an inside to
 fill; the screen cuts it. A small strong core (one radar pixel) is never smoothed away:
 for the moderate, heavy and severe bands the lattice takes the strongest pixel it touches, and a core too small for a line is drawn as a small circle.
@@ -470,7 +494,7 @@ The tests are built by default. Configure with `-DVTWEATHER_TESTS=OFF` to leave 
 They cover the View (scale, cell shape, north up, rotation, round trips, pan, zoom), the settings
 loader (good, missing, damaged, wrong type, out of range), the request policy (with a made-up
 clock), the fetcher (pacing, backoff, the hourly limit, timeouts, size limit, cancelling), the
-PNG reader, the colour scale, the worker thread, the picture cache, what is kept on disk, the keys and the base map (its file format, the
+PNG reader, the colour scale, the worker thread, the picture cache, what is kept on disk, the keys, typed coordinates, your saved places and the base map (its file format, the
 ring simplifier, filling land and water into cells, and known places on the real file), and the pen map (cutting lines to the screen and around text,
 checked against a plain sampling of random lines and masks; the drawing from made-up shapes and from the real file; which lines at which zoom; how often it is made;
 what the terminal's answers lead to), and the rain's contour lines (following a level through a lattice, checked on every cell shape and on random fields; sampling, rounding and dashing; the pen drawing, keep-out cells, tints and the key; and the real Seattle picture). The GPS reader has tests too (the file's layout, with files made by rasfled2's real writer; damaged, cut-off and odd files; and every state, with a made-up clock and files whose times are set by hand). So do the car (when it counts as moving, holding the position, the arrow and where it is drawn) and the pretend GPS (its drive, the drift, the tunnel, and its file read back by the real reader). The cards have tests too: the frame and its size, wrapping, each corner, stacking, what each card says, the rain card's strip, and when the keys and notes cards come and go. The fetch tests talk to a small server on your own machine; nothing goes to the

@@ -19,13 +19,14 @@ constexpr int MIN_REFRESH_MINUTES = 5;
 constexpr const char* DEFAULT_GPS_FILE = "/dev/shm/exchange/gps.json";
 
 struct Settings {
+    // location and zoom_km: where the map starts when there is no remembered view (the name is not shown any more)
     std::string place_name = "Wichita, Kansas (sample)";
     GeoPoint home{37.69, -97.34};
     double zoom_km = 80;              // ground distance across the screen
     double cell_aspect = 2.0;         // how many times taller than wide a terminal cell is
     int refresh_minutes = MIN_REFRESH_MINUTES;
     std::string contact;              // for the User-Agent, optional
-    bool remember_view = true;        // start where you were looking last time (r still goes home)
+    bool remember_view = true;        // start where you were looking last time
     std::string cache_dir;            // where radar pictures and the last view are kept; "" = the usual place
     std::string gps_file = DEFAULT_GPS_FILE;   // the file the GPS position is read from; "" = no GPS
     double moving_mph = 5.0;          // at this speed and above the car counts as moving (an arrow; below it a +, and the position is held)

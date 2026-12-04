@@ -23,9 +23,9 @@ CardLine keyed(const std::string& key, const std::string& text, Rgb colour) { re
 
 }  // namespace
 
-Card view_card(const View& view, const Settings& settings, const std::string& radar_status, bool heading_up) {
+Card view_card(const View& view, const Settings& /*settings*/, const std::string& radar_status, bool heading_up) {
     Card card;
-    card.title = settings.place_name;
+    card.title = "vtweather";
     char text[160];
     const GeoPoint centre = view.centre();
     std::snprintf(text, sizeof text, "centre %s %s", degrees_text(centre.lat, 'N', 'S').c_str(),
@@ -48,9 +48,9 @@ Card help_card() {
         keyed("+ -", "zoom", text),
         keyed("arrows", "move", text),
         keyed("/", "go to", text),
+        keyed("m", "save place", text),
         keyed("f", "follow", text),
         keyed("h", "heading up", text),
-        keyed("r", "reset", text),
         keyed("g n", "grid, names", text),
         keyed("k", "key", text),
         keyed("p", "pen map", text),
@@ -100,6 +100,11 @@ Card pen_legend_card(bool white) {
         line.text_colour = {170, 170, 170};
         card.lines.push_back(line);
     }
+    if (!white)
+        for (int i = 0; i < PEN_TINT_STRIP; i++) {
+            const RainTint tint = rain_tint(5 + (int)std::lround(55.0 * i / (PEN_TINT_STRIP - 1)));       // 5 to 60 dBZ
+            card.strip.push_back({0.0, {tint.r, tint.g, tint.b}, true});
+        }
     return card;
 }
 
@@ -151,7 +156,8 @@ Card driving_card(GpsState state, const GpsFix& fix, const std::string& problem,
 void draw_cards(vtscreen::Picture& picture, const View& view, const Settings& settings, const std::string& notes,
                 const std::string& radar_status, bool show_help, bool show_notes, bool show_legend,
                 const Card* driving, bool heading_up, int pen_rain) {
-    const int rows_available = picture.bar_row() - (pen_rain != 0 ? std::max(CARDS_FREE_ROWS_AT_BOTTOM, PEN_LEGEND_ROWS) : CARDS_FREE_ROWS_AT_BOTTOM);
+    const int pen_rows = pen_rain == 1 ? PEN_LEGEND_COLOUR_ROWS : PEN_LEGEND_ROWS;
+    const int rows_available = picture.rows - (pen_rain != 0 ? std::max(CARDS_FREE_ROWS_AT_BOTTOM, pen_rows) : CARDS_FREE_ROWS_AT_BOTTOM);
     int offset = 0;
     auto stack = [&](const Card& card) {
         const CardSize size = card_size(card, picture.cols);
@@ -161,7 +167,7 @@ void draw_cards(vtscreen::Picture& picture, const View& view, const Settings& se
     stack(view_card(view, settings, radar_status, heading_up));
     if (show_notes && !notes.empty()) stack(notes_card(notes));      // a warning is never the card left out
     if (show_help) stack(help_card());
-    if (show_legend && picture.cols >= LEGEND_MIN_COLS && picture.bar_row() >= LEGEND_MIN_ROWS)
+    if (show_legend && picture.cols >= LEGEND_MIN_COLS && picture.rows >= LEGEND_MIN_ROWS)
         draw_card(picture, pen_rain == 0 ? legend_card() : pen_legend_card(pen_rain == 2), Corner::BottomRight, 0);
     if (driving != nullptr && !driving->lines.empty()) draw_card(picture, *driving, Corner::BottomLeft, 0);
 }

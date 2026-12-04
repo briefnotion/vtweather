@@ -5,7 +5,7 @@
 // map shows through: dots for light rain, horizontal lines for moderate, lines slanting up to the right for heavy and down to the
 // right for severe. The bands are drawn light first, and the heavier ones are on top, so the area of heavy rain has the dots and the
 // horizontal lines and the slanting ones, and severe rain is hatched both ways. In colour each band has its own colour (green,
-// yellow, orange, magenta; the cells under the rain also get a dim tint of it, see draw_rain_tints), and without colour all are
+// yellow, orange, magenta; the cells under the rain also get a dim tint, see draw_rain_tints), and without colour all are
 // white. The map's own lines are drawn after the rain, on top of it.
 //
 // Like the map's lines they are kept out of every cell that has text in it, and cut where they would cross one.
@@ -56,7 +56,7 @@ std::vector<CellPoint> dot_rings(const std::vector<std::vector<CellPoint>>& ring
 void draw_rain_lines(vtpen::Drawing& drawing, const RainContours& contours, int cols, int rows, int cell_w, int cell_h,
                      const Blocked& blocked, bool white);
 
-// Colour only: the background of each cell with rain in it is tinted by the band of its strongest echo. Letters and colours
+// Colour only: the background of each cell with rain in it is tinted by the strength of its strongest echo (rain_tint). Letters and colours
 // already on the cell stay. Not drawn without colour.
 void draw_rain_tints(const CellGrid& grid, const RadarFrame& frame, vtscreen::Picture& picture);
 

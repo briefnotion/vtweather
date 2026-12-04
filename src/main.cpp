@@ -2,7 +2,7 @@
 // letters in a terminal by vtscreen.
 //
 // The ground (land, water and coast, from data/basemap.bin) is drawn first, dimly; the grid of
-// latitude and longitude (g) and a marker for home sit on it. On top of it goes the rain, from
+// latitude and longitude (g) and your saved places (m) sit on it. On top of it goes the rain, from
 // NOAA's radar. The last radar pictures and where you were looking are kept in a cache folder
 // between runs (--no-cache turns that off). The loop is the one from the design:
 // setup, then gather, output, show and wait, again and again. The radar picture is fetched on
@@ -11,8 +11,8 @@
 //   ./build/vtweather [--settings FILE] [--basemap FILE] [--offline] [--no-cache] [--no-color]
 //                     [--fps N] [--cols N --rows N]
 //
-// Keys: + - zoom, w a s d move, r back to the settings' place, g grid, n city names, / go to a city, q quit. --offline asks the
-// radar service for nothing (for trying the keys, or with no network).
+// Keys: + - zoom, w a s d or arrows move, / go to a place or coordinates, m save a place, g grid, n city names, q quit (all
+// of them: input.h). --offline asks the radar service for nothing (for trying the keys, or with no network).
 
 #include <chrono>
 #include <cstdio>
@@ -31,6 +31,8 @@
 #include "gps_feed.h"
 #include "ground_map.h"
 #include "input.h"
+#include "my_places.h"
+#include "place_form.h"
 #include "layers.h"
 #include "orientation.h"
 #include "keys.h"
@@ -63,7 +65,7 @@ int main(int argc, char** argv) {
     // taken over; --no-pen skips it. vtscreen is told, and the Display uses it when it is opened. With --no-color the lines are
     // white (a monochrome screen): the Display is told that its pictures suit that, so it shows them anyway.
     vtw::PenSupport pen_support;
-    if (!no_pen) pen_support = vtw::detect_pen_support(cols, rows - 1);
+    if (!no_pen) pen_support = vtw::detect_pen_support(cols, rows);
     vtw::apply_pen_support(pen_support);
 
     std::string notes;
@@ -75,6 +77,11 @@ int main(int argc, char** argv) {
         std::string problem;
         if (file.empty()) notes += "no base map file (data/basemap.bin): there will be no ground\n";
         else if (!vtw::load_basemap(file, basemap, problem)) notes += "base map: " + problem + "\n";
+    }
+    vtw::MyPlaces my_places;                 // the places you saved, kept next to the settings file
+    {
+        std::string problem;
+        if (!my_places.load(vtw::places_path(settings.source), problem)) notes += "places: " + problem + "\n";
     }
     vtw::GroundMap ground(basemap);
     vtw::PlaceLabels places(basemap);
@@ -90,7 +97,7 @@ int main(int argc, char** argv) {
     view.set_cell_aspect(settings.cell_aspect);
     view.set_centre(settings.home);
     view.set_zoom_km(settings.zoom_km);
-    view.set_size(cols, rows - 1);                 // the last row is the status bar
+    view.set_size(cols, rows);                     // the map has the whole screen
 
     // start where you were looking last time, if you want that and there is something remembered
     vtw::ViewState saved_view;
@@ -128,7 +135,6 @@ int main(int argc, char** argv) {
     display.pictures_without_colour = true;           // the pen map is white without colour
     display.open(options, cols, rows);
     display.start();
-    const vtscreen::Info info{"vtweather", 0.0, {90, 160, 220}};
     vtscreen::Picture picture;
 
     while (!display.stopping()) {
@@ -137,7 +143,7 @@ int main(int argc, char** argv) {
         // gather: the window may have been resized
         if (vtscreen::follow_resize(display, options, cols, rows)) {
             display.resize(cols, rows);
-            view.set_size(cols, rows - 1);
+            view.set_size(cols, rows);
         }
 
         // gather: keys, which become commands on the view (or typing, while the go-to prompt is open)
@@ -145,10 +151,29 @@ int main(int argc, char** argv) {
         reader.flush();
         for (vtw::Key key; reader.next(key);) {
             cards.key_pressed(t);
-            if (ui.prompt.active) vtw::apply_prompt_result(vtw::prompt_key(ui.prompt, key, basemap, view), ui);
-            else vtw::apply_command(vtw::command_for_event(key), view, settings, ui);
+            if (ui.form.active) {                      // the card for saving a place takes every key
+                vtw::MyPlace made;
+                if (vtw::place_form_key(ui.form, key, made) == vtw::FormResult::Save) {
+                    std::string why;
+                    const bool saved = ui.form.editing >= 0 ? my_places.replace(ui.form.editing, made, why) : my_places.add(made, why);
+                    if (saved) ui.form = vtw::PlaceForm();
+                    else ui.form.error = why;
+                }
+            } else if (ui.prompt.active) {
+                const vtw::PromptResult result = vtw::prompt_key(ui.prompt, key, basemap, view, &my_places.all());
+                vtw::apply_prompt_result(result, ui);
+                const int target = ui.prompt.target;
+                if (result == vtw::PromptResult::EditPlace) ui.form = vtw::edit_place_form(my_places.all()[(size_t)target], target);
+                if (result == vtw::PromptResult::DeletePlace) {
+                    std::string why;
+                    if (!my_places.remove(target, why)) { notes += "places: " + why + "\n"; cards.notes_dismissed = false; }
+                }
+            } else {
+                vtw::apply_command(vtw::command_for_event(key), view, settings, ui);
+            }
         }
-        display.quit_on_q = !ui.prompt.active;        // while typing, a q is a letter
+        const bool typing = ui.prompt.active || ui.form.active;
+        display.quit_on_q = !typing;                  // while typing, a q is a letter
 
         // gather: where the car is, and the map follows it if it is meant to
         const double unix_now = std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
@@ -162,7 +187,7 @@ int main(int argc, char** argv) {
         radar.update(view, t);
 
         // output
-        picture.init(rows - 1, cols);
+        picture.init(rows - 1, cols);                 // (the library adds one: rows rows in all)
         const vtw::CellGrid grid(view);
         vtw::LayerBlend blend(picture);               // where layers overlap, the cell shows it
         ground.update(view);
@@ -176,20 +201,19 @@ int main(int argc, char** argv) {
         } else {
             vtw::draw_radar(grid, radar.frame(), blend);
         }
+        const std::vector<vtw::LabelSpan> own = vtw::draw_my_places(view, my_places.all(), picture);
         if (ui.names) {
             places.update(view);
-            vtw::draw_places(places, picture);
+            vtw::draw_places(places, picture, &own);
         }
-        vtw::draw_marker(view, settings.home, picture);
         vtw::draw_car(view, car, picture);
         const vtw::Card driving = vtw::driving_card(gps.state(), gps.fix(), gps.problem(), gps.age(unix_now), car, ui.follow);
-        vtw::draw_cards(picture, view, settings, notes, radar.status(t), cards.help_visible(t, ui.prompt.active),
-                        cards.notes_visible(notes), ui.legend && radar.has_frame() && !ui.prompt.active,
-                        ui.prompt.active ? nullptr : &driving, ui.heading_up, pen_on ? (options.color ? 1 : 2) : 0);
-        vtw::draw_prompt(ui.prompt, basemap, picture);
+        vtw::draw_cards(picture, view, settings, notes, radar.status(t), cards.help_visible(t, typing),
+                        cards.notes_visible(notes), ui.legend && radar.has_frame() && !typing,
+                        typing ? nullptr : &driving, ui.heading_up, pen_on ? (options.color ? 1 : 2) : 0);
+        vtw::draw_prompt(ui.prompt, basemap, picture, &my_places.all());
+        if (ui.form.active) vtw::draw_card(picture, vtw::place_form_card(ui.form), vtw::Corner::TopLeft, 0);
         pen_map.update(view, picture, pen_support.cell_w, pen_support.cell_h, t, pen_on, !options.color, &radar.frame(), radar.revision());       // after all the text is on the picture
-        display.bar(picture, info, t, true);
-
         // show, then wait for the next frame
         display.show(picture, t);
         display.end_frame();

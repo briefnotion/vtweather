@@ -65,12 +65,15 @@ void draw_graticule(const View& view, const CellGrid& grid, vtscreen::Picture& p
     }
 }
 
+// Retired: the + for the home place in the settings. Saved places (draw_places.h) took its place.
+#if 0
 void draw_marker(const View& view, GeoPoint place, vtscreen::Picture& picture) {
     double col, row;
     view.to_cell(place, col, row);
     if (col < 0 || row < 0 || col >= view.cols() || row >= view.rows()) return;
     picture.text((int)row, (int)col, "+", 255, 220, 90);
 }
+#endif
 
 // Retired: the readout in the top left is now the cards (cards.h).
 #if 0

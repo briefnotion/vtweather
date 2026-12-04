@@ -470,7 +470,8 @@ void input_tests() {
     CHECK(vtw::command_for_key('-') == Command::ZoomOut && vtw::command_for_key('_') == Command::ZoomOut);
     CHECK(vtw::command_for_key('w') == Command::PanUp && vtw::command_for_key('W') == Command::PanUp);
     CHECK(vtw::command_for_key('s') == Command::PanDown && vtw::command_for_key('a') == Command::PanLeft);
-    CHECK(vtw::command_for_key('d') == Command::PanRight && vtw::command_for_key('r') == Command::Reset);
+    CHECK(vtw::command_for_key('d') == Command::PanRight && vtw::command_for_key('m') == Command::SavePlace);
+    CHECK(vtw::command_for_key('r') == Command::None && vtw::command_for_key('R') == Command::None);       // there is no reset
     CHECK(vtw::command_for_key('g') == Command::ToggleGraticule);
     CHECK(vtw::command_for_key('k') == Command::ToggleLegend);
     CHECK(vtw::command_for_key('n') == Command::ToggleNames && vtw::command_for_key('N') == Command::ToggleNames);
@@ -508,14 +509,6 @@ void input_tests() {
     vtw::apply_command(Command::PanDown, view, settings, ui);
     CHECK(view.centre().lat < settings.home.lat);
 
-    // reset goes back to the settings' place and zoom
-    vtw::apply_command(Command::ZoomIn, view, settings, ui);
-    vtw::apply_command(Command::PanRight, view, settings, ui);
-    vtw::apply_command(Command::Reset, view, settings, ui);
-    CHECK_NEAR(view.centre().lat, settings.home.lat, 1e-9);
-    CHECK_NEAR(view.centre().lon, settings.home.lon, 1e-9);
-    CHECK_NEAR(view.zoom_km(), settings.zoom_km, 1e-9);
-
     // the pan step is the same fraction of the screen at any zoom, so it covers more ground when zoomed out
     View near = make_view(37.69, -97.34, 10, 100, 30), far = make_view(37.69, -97.34, 1000, 100, 30);
     const GeoPoint n0 = near.centre(), f0 = far.centre();
@@ -533,7 +526,7 @@ void input_tests() {
         CHECK(following.follow);
         vtw::apply_command(Command::ToggleFollow, view, settings, following);
         CHECK(!following.follow);
-        for (Command stops : {Command::PanLeft, Command::PanRight, Command::PanUp, Command::PanDown, Command::Reset}) {
+        for (Command stops : {Command::PanLeft, Command::PanRight, Command::PanUp, Command::PanDown}) {
             following.follow = true;
             vtw::apply_command(stops, view, settings, following);
             CHECK(!following.follow);
@@ -548,7 +541,7 @@ void input_tests() {
         CHECK(!following.heading_up);                              // north up until you ask
         vtw::apply_command(Command::ToggleHeadingUp, view, settings, following);
         CHECK(following.heading_up);
-        for (Command c : {Command::PanLeft, Command::PanRight, Command::PanUp, Command::PanDown, Command::Reset, Command::ZoomIn, Command::ZoomOut,
+        for (Command c : {Command::PanLeft, Command::PanRight, Command::PanUp, Command::PanDown, Command::ZoomIn, Command::ZoomOut,
                           Command::ToggleFollow, Command::ToggleGraticule, Command::ToggleNames, Command::ToggleLegend}) {
             vtw::apply_command(c, view, settings, following);
             CHECK(following.heading_up);

@@ -49,7 +49,9 @@ void key_tests() {
     CHECK(kinds(read("\x1bOA\x1bOB\x1bOC\x1bOD")) == (std::vector<K>{K::Up, K::Down, K::Right, K::Left}));
     // an arrow with modifiers (Ctrl or Shift) is still an arrow; other sequences are ignored whole
     CHECK(kinds(read("\x1b[1;5C")) == std::vector<K>{K::Right});
-    CHECK(read("\x1b[3~").empty());                                  // Delete
+    CHECK(kinds(read("\x1b[3~")) == std::vector<K>{K::Delete});       // Delete
+    CHECK(read("\x1b[3;5~").empty() && read("\x1b[2~").empty() && read("\x1b[33~").empty());   // with modifiers, Insert, F9
+    CHECK(kinds(read("\t")) == std::vector<K>{K::Tab});
     CHECK(read("\x1b[15~x").size() == 1 && read("\x1b[15~x")[0].ch == 'x');
     CHECK(read("\x1b[H").empty());                                   // Home
     // a lone Escape is an Escape once the frame's characters are done, not before
@@ -241,17 +243,16 @@ void draw_tests(const vtw::BaseMap& map) {
         p.active = true;
         type(p, "wich", map, view);
         vtw::draw_prompt(p, map, picture);
-        // the typing line is the last row above the bar and shows what was typed; the match is above it
+        // the typing line is the bottom row and shows what was typed; the match is above it
         auto row_text = [&](int row) {
             std::string s;
             for (int c = 0; c < picture.cols; c++) s += picture.at(row, c).text ? (char)picture.at(row, c).ch : ' ';
             return s;
         };
-        const int bottom = picture.bar_row() - 1;
+        const int bottom = picture.rows - 1;
         CHECK(row_text(bottom).find("go to: wich_") != std::string::npos);
         CHECK(row_text(bottom - 1).find("Wichita") != std::string::npos);
         CHECK(picture.at(bottom - 1, 3).inv);                         // the chosen one is shown inverse
-        for (int c = 0; c < picture.cols; c++) CHECK(!picture.at(picture.bar_row(), c).text);   // the bar row is left alone
     }
     // no match: a line says so
     vtscreen::Picture picture;
@@ -261,8 +262,8 @@ void draw_tests(const vtw::BaseMap& map) {
     type(p, "zzzqq", map, view);
     vtw::draw_prompt(p, map, picture);
     std::string line;
-    for (int c = 0; c < picture.cols; c++) line += picture.at(picture.bar_row() - 2, c).text ? (char)picture.at(picture.bar_row() - 2, c).ch : ' ';
-    CHECK(line.find("no city like that") != std::string::npos);
+    for (int c = 0; c < picture.cols; c++) line += picture.at(picture.rows - 2, c).text ? (char)picture.at(picture.rows - 2, c).ch : ' ';
+    CHECK(line.find("no place like that") != std::string::npos);
 }
 
 }  // namespace

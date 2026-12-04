@@ -13,6 +13,7 @@ void KeyReader::plain(char c) {
     if (c == 27) { state_ = State::Escaped; return; }
     if (c == '\r' || c == '\n') push(KeyKind::Enter);
     else if (c == 127 || c == 8) push(KeyKind::Backspace);
+    else if (c == '\t') push(KeyKind::Tab);
     else push(KeyKind::Char, c);
 }
 
@@ -24,6 +25,7 @@ void KeyReader::feed(char c) {
         case State::Escaped:
             if (c == '[' || c == 'O') {                      // the start of a key sequence such as an arrow
                 state_ = State::Sequence;
+                parameters_.clear();
             } else {                                         // the Escape was a key of its own
                 state_ = State::Plain;
                 push(KeyKind::Escape);
@@ -31,9 +33,13 @@ void KeyReader::feed(char c) {
             }
             break;
         case State::Sequence:
-            if (c >= 0x30 && c <= 0x3F) break;               // a parameter (digits, ;): keep reading
+            if (c >= 0x30 && c <= 0x3F) {                    // a parameter (digits, ;): keep reading
+                if (parameters_.size() < 8) parameters_ += c;
+                break;
+            }
             state_ = State::Plain;
-            if (c == 'A') push(KeyKind::Up);                 // anything else (Delete, Home, F-keys...) is ignored
+            if (c == '~' && parameters_ == "3") push(KeyKind::Delete);
+            else if (c == 'A') push(KeyKind::Up);            // anything else (Home, F-keys...) is ignored
             else if (c == 'B') push(KeyKind::Down);
             else if (c == 'C') push(KeyKind::Right);
             else if (c == 'D') push(KeyKind::Left);

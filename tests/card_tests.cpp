@@ -119,13 +119,13 @@ int main() {
         struct Case { Corner corner; int left; int top; } cases[] = {
             {Corner::TopLeft, CARD_MARGIN, 0},
             {Corner::TopRight, 100 - CARD_MARGIN - size.cols, 0},
-            {Corner::BottomLeft, CARD_MARGIN, 29 - size.rows},        // the bar row is 29 on a 30-row picture
-            {Corner::BottomRight, 100 - CARD_MARGIN - size.cols, 29 - size.rows},
+            {Corner::BottomLeft, CARD_MARGIN, 30 - size.rows},        // the picture has 30 rows, all usable
+            {Corner::BottomRight, 100 - CARD_MARGIN - size.cols, 30 - size.rows},
         };
         for (const Case& c : cases) {
             vtscreen::Picture p;
-            p.init(29, 100);                                          // 29 rows and a status bar: bar_row() is 29
-            CHECK(p.bar_row() == 29);
+            p.init(29, 100);                                          // the library adds a row to what it is given
+            CHECK(p.rows == 30);
             CHECK(draw_card(p, card, c.corner, 0));
             CHECK(at(p, c.top, c.left) == U'╭');
             CHECK(at(p, c.top, c.left + size.cols - 1) == U'╮');
@@ -162,7 +162,7 @@ int main() {
 
         vtscreen::Picture q;
         q.init(20, 100);
-        CHECK(!draw_card(q, small_card(), Corner::TopRight, 18));     // 18 + 4 rows: past the status bar
+        CHECK(!draw_card(q, small_card(), Corner::TopRight, 18));     // 18 + 4 rows: past the bottom
         CHECK(picture_is_blank(q));
         CHECK(!draw_card(q, small_card(), Corner::BottomLeft, 18));
         CHECK(picture_is_blank(q));
@@ -203,9 +203,9 @@ int main() {
         view.set_zoom_km(572);
         view.set_size(100, 22);
         Settings settings;
-        settings.place_name = "Wichita, Kansas";
+        settings.place_name = "Wichita, Kansas";                      // not shown any more
         const Card v = view_card(view, settings, "radar: scan 02:58 (08:58Z), 5 min old");
-        CHECK(v.title == "Wichita, Kansas");
+        CHECK(v.title == "vtweather");
         CHECK(v.lines.size() == 4);
         CHECK(v.lines[3].text == "north up");
         CHECK(v.lines[0].text == "centre 37.690N 97.340W");
@@ -240,8 +240,10 @@ int main() {
         CHECK(h.lines.size() == 10);
         CHECK(h.lines[0].key == "+ -" && h.lines[0].text == "zoom");
         CHECK(h.lines[9].key == "q" && h.lines[9].text == "quit");
-        CHECK(h.lines[4].key == "h" && h.lines[4].text == "heading up");
-        CHECK(h.lines[3].key == "f" && h.lines[3].text == "follow");
+        CHECK(h.lines[5].key == "h" && h.lines[5].text == "heading up");
+        CHECK(h.lines[4].key == "f" && h.lines[4].text == "follow");
+        CHECK(h.lines[3].key == "m" && h.lines[3].text == "save place");
+        for (const CardLine& line : h.lines) CHECK(line.key != "r");
         for (const CardLine& line : h.lines) {                          // readable: not black, the keys brighter than the words
             CHECK(line.key_colour.r > 150 && line.key_colour.g > 150 && line.key_colour.b > 150);
             CHECK(line.text_colour.r > 100 && line.text_colour.g > 100 && line.text_colour.b > 100);
@@ -278,13 +280,13 @@ int main() {
         const int view_top = 0;
         const int notes_top = find_title("notes");
         const int help_top = find_title("keys");
-        CHECK(has(row_text(p, view_top, 0, p.cols), "Wichita"));
+        CHECK(has(row_text(p, view_top, 0, p.cols), "vtweather"));
         CHECK(notes_top == card_size(view_card(view, settings, radar), 100).rows);
         CHECK(help_top == notes_top + card_size(notes_card("a warning"), 100).rows);
         CHECK(has(row_text(p, 1, 0, 100), "centre"));
         CHECK(find_title("radar: scan") == 3);
-        // nothing is drawn in the last rows above the status bar, where the rain card goes
-        for (int i = p.bar_row() - CARDS_FREE_ROWS_AT_BOTTOM; i < p.bar_row(); i++)
+        // nothing is drawn in the bottom rows, where the rain card goes
+        for (int i = p.rows - CARDS_FREE_ROWS_AT_BOTTOM; i < p.rows; i++)
             CHECK(row_text(p, i, 0, 100).find(U'│') == std::u32string::npos);
         CHECK(!picture_is_blank(p));
 
@@ -318,7 +320,7 @@ int main() {
             if (has(row_text(q, i, 0, 100), "notes")) notes = true;
         }
         CHECK(!keys && !notes);
-        CHECK(has(row_text(q, 0, 0, 100), "Wichita"));
+        CHECK(has(row_text(q, 0, 0, 100), "vtweather"));
 
         // no notes, no notes card, even when asked
         vtscreen::Picture r;
@@ -334,17 +336,17 @@ int main() {
         for (int i = 0; i < s.rows; i++) {
             if (has(row_text(s, i, 0, 100), "keys")) short_keys = true;
             if (has(row_text(s, i, 0, 100), "notes")) short_notes = true;
-            if (has(row_text(s, i, 0, 100), "Wichita")) short_view = true;
+            if (has(row_text(s, i, 0, 100), "vtweather")) short_view = true;
         }
         CHECK(short_view);
         CHECK(!short_keys);
         CHECK(short_notes);                                           // the warning comes before the keys, so it is the one kept
 
-        // the stack stops short of the last rows above the status bar, where the rain card goes: the
+        // the stack stops short of the bottom rows, where the rain card goes: the
         // view card (6 rows), a notes card with one note (3) and the keys card (12) need 21 rows
         auto keys_shown_with = [&](int picture_rows) {
             vtscreen::Picture t;
-            t.init(picture_rows, 100);
+            t.init(picture_rows - 1, 100);                            // picture_rows rows in all
             draw_cards(t, view, settings, "a warning", radar, true, true, false);
             for (int i = 0; i < t.rows; i++)
                 if (has(row_text(t, i, 0, 100), "keys")) return true;
@@ -373,7 +375,7 @@ int main() {
         vtscreen::Picture p;
         p.init(29, 100);
         draw_cards(p, view, settings, "", "", false, false, true);
-        const int bottom = p.bar_row() - 1;                           // the last row above the status bar
+        const int bottom = p.rows - 1;                                // the bottom row
         const int left = 100 - CARD_MARGIN - (LEGEND_WIDTH + 4);
         CHECK(at(p, bottom, left) == U'╰' && at(p, bottom, 99 - CARD_MARGIN) == U'╯');
         CHECK(at(p, bottom - 3, left) == U'╭');
@@ -397,7 +399,6 @@ int main() {
         CHECK_NEAR(p.at(strip, left + 2 + LEGEND_WIDTH - 1).lum, rain_look(60).brightness, 1e-12);
         CHECK(p.at(strip, left + 2 + 14).g != p.at(strip, left + 2).g || p.at(strip, left + 2 + 14).r != p.at(strip, left + 2).r);
         CHECK(at(p, strip, left) == U'│' && at(p, strip, left + LEGEND_WIDTH + 3) == U'│');
-        for (int c = 0; c < p.cols; c++) CHECK(!p.at(p.bar_row(), c).text && p.at(p.bar_row(), c).lum == 0);   // the status bar is left alone
 
         // not asked for: not there
         vtscreen::Picture none;
@@ -405,7 +406,7 @@ int main() {
         draw_cards(none, view, settings, "", "", false, false, false);
         for (int i = 0; i < none.rows; i++) CHECK(!has(row_text(none, i, 0, 100), "rain"));
         // too small a screen: nothing
-        for (const std::pair<int, int>& size : {std::pair<int, int>{69, 30}, {100, 15}, {40, 20}}) {
+        for (const std::pair<int, int>& size : {std::pair<int, int>{69, 30}, {100, 14}, {40, 20}}) {
             vtscreen::Picture small;
             small.init(size.second, size.first);
             draw_cards(small, view, settings, "", "", false, false, true);
@@ -413,7 +414,7 @@ int main() {
         }
         // just big enough
         vtscreen::Picture least;
-        least.init(LEGEND_MIN_ROWS, LEGEND_MIN_COLS);
+        least.init(LEGEND_MIN_ROWS - 1, LEGEND_MIN_COLS);            // LEGEND_MIN_ROWS rows in all
         draw_cards(least, view, settings, "", "", false, false, true);
         bool seen = false;
         for (int i = 0; i < least.rows; i++) if (has(row_text(least, i, 0, LEGEND_MIN_COLS), "rain")) seen = true;
@@ -501,7 +502,7 @@ int main() {
         CHECK(driving_card(GpsState::Off, fix, "", 0, car).lines.empty());
         CHECK(driving_card(GpsState::NoFile, fix, "", 0, car).lines.empty());
 
-        // drawn in the bottom left corner, above the status bar, and not when there are no lines or not asked for
+        // drawn in the bottom left corner, and not when there are no lines or not asked for
         View view;
         view.set_centre({37.69, -97.34});
         view.set_zoom_km(572);
@@ -511,9 +512,9 @@ int main() {
         p.init(22, 100);
         draw_cards(p, view, settings, "", "", false, false, false, &c);
         const CardSize size = card_size(c, 100);
-        const int top = p.bar_row() - size.rows;
+        const int top = p.rows - size.rows;
         CHECK(at(p, top, CARD_MARGIN) == U'╭');
-        CHECK(at(p, p.bar_row() - 1, CARD_MARGIN) == U'╰');
+        CHECK(at(p, p.rows - 1, CARD_MARGIN) == U'╰');
         CHECK(has(row_text(p, top, 0, 100), "driving"));
         CHECK(has(row_text(p, top + 2, 0, 100), "62 mph"));
         vtscreen::Picture q;
@@ -527,7 +528,7 @@ int main() {
         vtscreen::Picture both;
         both.init(22, 100);
         draw_cards(both, view, settings, "", "", false, false, true, &c);
-        CHECK(has(row_text(both, both.bar_row() - 4, 0, 100), "driving") || has(row_text(both, both.bar_row() - 5, 0, 100), "driving"));
+        CHECK(has(row_text(both, both.rows - 4, 0, 100), "driving") || has(row_text(both, both.rows - 5, 0, 100), "driving"));
         bool rain = false;
         for (int i = 0; i < both.rows; i++) if (has(row_text(both, i, 0, 100), "rain")) rain = true;
         CHECK(rain);
