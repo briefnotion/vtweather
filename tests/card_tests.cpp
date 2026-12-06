@@ -206,34 +206,46 @@ int main() {
         settings.place_name = "Wichita, Kansas";                      // not shown any more
         const Card v = view_card(view, settings, "radar: scan 02:58 (08:58Z), 5 min old");
         CHECK(v.title == "vtweather");
-        CHECK(v.lines.size() == 4);
+        CHECK(v.lines.size() == 4);                                   // the centre, the radar on two lines, which way is up
         CHECK(v.lines[3].text == "north up");
         CHECK(v.lines[0].text == "centre 37.690N 97.340W");
-        CHECK(v.lines[1].text.find("572 km across, ") == 0);
-        CHECK(v.lines[1].text.find(" km per column") != std::string::npos);
-        CHECK(v.lines[2].text == "radar: scan 02:58 (08:58Z), 5 min old");
+        CHECK(v.lines[1].text == "radar: scan 02:58 (08:58Z)");                // the scan, and
+        CHECK(v.lines[2].text == "5 min old");                                // how old it is, on a line each
+        for (const CardLine& line : v.lines) CHECK(line.text.find("mi across") == std::string::npos);   // (the scale says the distance)
+        // other statuses: a failed update has its own line; a comma inside brackets is not a cut; a line with no cut stays whole
+        {
+            const Card failed = view_card(view, settings, "radar: scan 02:58 (08:58Z), 5 min old (old); update failed (could not connect), next try in 30 s");
+            CHECK(failed.lines.size() == 4 && failed.lines[1].text == "radar: scan 02:58 (08:58Z), 5 min old (old)");
+            CHECK(failed.lines[2].text == "update failed (could not connect), next try in 30 s");
+            const Card outside = view_card(view, settings, "radar: none here (the US radar covers 20-55N, 130-60W)");
+            CHECK(outside.lines.size() == 3 && outside.lines[1].text == "radar: none here (the US radar covers 20-55N, 130-60W)");
+            const Card waiting = view_card(view, settings, "radar: asking for a picture...");
+            CHECK(waiting.lines.size() == 3);
+            const Card none = view_card(view, settings, "radar: no picture yet (could not connect), next try in 30 s");
+            CHECK(none.lines.size() == 4 && none.lines[1].text == "radar: no picture yet (could not connect)" && none.lines[2].text == "next try in 30 s");
+        }
         view.set_centre({-33.9, 151.2});
         CHECK(view_card(view, settings, "").lines[0].text == "centre 33.900S 151.200E");
 
         // which way is up: the last line
         View turned = view;
-        CHECK(view_card(turned, settings, "", false).lines[3].text == "north up");
-        CHECK(view_card(turned, settings, "", true).lines[3].text == "heading up (north up while slow)");   // on, but not turned just now
+        CHECK(view_card(turned, settings, "", false).lines.back().text == "north up");
+        CHECK(view_card(turned, settings, "", true).lines.back().text == "heading up (north up while slow)");   // on, but not turned just now
         turned.set_heading(90);                                                                           // east is up: north is to the left
-        CHECK(view_card(turned, settings, "", true).lines[3].text == "heading up, north ←");
+        CHECK(view_card(turned, settings, "", true).lines.back().text == "heading up, north ←");
         turned.set_heading(45);
-        CHECK(view_card(turned, settings, "", true).lines[3].text == "heading up, north ↖");
+        CHECK(view_card(turned, settings, "", true).lines.back().text == "heading up, north ↖");
         turned.set_heading(180);
-        CHECK(view_card(turned, settings, "", true).lines[3].text == "heading up, north ↓");
+        CHECK(view_card(turned, settings, "", true).lines.back().text == "heading up, north ↓");
         turned.set_heading(270);
-        CHECK(view_card(turned, settings, "", true).lines[3].text == "heading up, north →");
+        CHECK(view_card(turned, settings, "", true).lines.back().text == "heading up, north →");
         turned.set_heading(0.4);                                                                          // a hair off north is still north up
-        CHECK(view_card(turned, settings, "", false).lines[3].text == "north up");
+        CHECK(view_card(turned, settings, "", false).lines.back().text == "north up");
         turned.set_heading(359.6);
-        CHECK(view_card(turned, settings, "", false).lines[3].text == "north up");
+        CHECK(view_card(turned, settings, "", false).lines.back().text == "north up");
         turned.set_heading(0.6);
-        CHECK(view_card(turned, settings, "", true).lines[3].text.find("heading up, north") == 0);
-        CHECK(view_card(turned, settings, "", true).lines.size() == 4);                                   // the card is the same size turned or not
+        CHECK(view_card(turned, settings, "", true).lines.back().text.find("heading up, north") == 0);
+        CHECK(view_card(turned, settings, "", true).lines.size() == view_card(turned, settings, "", false).lines.size());                                   // the card is the same size turned or not
 
         const Card h = help_card();
         CHECK(h.title == "keys");
@@ -271,36 +283,34 @@ int main() {
         vtscreen::Picture p;
         p.init(26, 100);                                              // tall enough for all three
         draw_cards(p, view, settings, "a warning", radar, true, true, false);
-        // find the three titles, one under another (the view, the notes, the keys), and the frames between them
+        // find the three titles: the notes and the keys one under another at the top right, the view at the bottom right
         auto find_title = [&](const std::string& word) {
             for (int i = 0; i < p.rows; i++)
                 if (has(row_text(p, i, 0, p.cols), word)) return i;
             return -1;
         };
-        const int view_top = 0;
+        const int view_rows = card_size(view_card(view, settings, radar), 100).rows;
+        const int view_top = p.rows - view_rows;
         const int notes_top = find_title("notes");
         const int help_top = find_title("keys");
-        CHECK(has(row_text(p, view_top, 0, p.cols), "vtweather"));
-        CHECK(notes_top == card_size(view_card(view, settings, radar), 100).rows);
+        CHECK(find_title("vtweather") == view_top);
+        CHECK(notes_top == 0);
         CHECK(help_top == notes_top + card_size(notes_card("a warning"), 100).rows);
-        CHECK(has(row_text(p, 1, 0, 100), "centre"));
-        CHECK(find_title("radar: scan") == 3);
-        // nothing is drawn in the bottom rows, where the rain card goes
-        for (int i = p.rows - CARDS_FREE_ROWS_AT_BOTTOM; i < p.rows; i++)
-            CHECK(row_text(p, i, 0, 100).find(U'│') == std::u32string::npos);
+        CHECK(has(row_text(p, view_top + 1, 0, 100), "centre"));
+        CHECK(find_title("radar: scan") == view_top + 2);
         CHECK(!picture_is_blank(p));
 
-        // the smallest screen, 100 x 23: the view card and the keys card fit (the usual case, no warnings); with a warning
+        // a screen 100 x 20: the keys card fits (the usual case, no warnings); with a warning
         // the notes card is kept and the keys card is the one left out
         {
             vtscreen::Picture usual;
-            usual.init(22, 100);
+            usual.init(19, 100);
             draw_cards(usual, view, settings, "", radar, true, true, false);
             bool keys_there = false;
             for (int i = 0; i < usual.rows; i++) if (has(row_text(usual, i, 0, 100), "keys")) keys_there = true;
             CHECK(keys_there);
             vtscreen::Picture warned;
-            warned.init(22, 100);
+            warned.init(19, 100);
             draw_cards(warned, view, settings, "a warning", radar, true, true, false);
             bool keys_here = false, notes_here = false;
             for (int i = 0; i < warned.rows; i++) {
@@ -310,7 +320,7 @@ int main() {
             CHECK(notes_here && !keys_here);
         }
 
-        // without the keys card and the notes card only the view card is there
+        // without the keys card and the notes card only the view card is there, at the bottom
         vtscreen::Picture q;
         q.init(22, 100);
         draw_cards(q, view, settings, "a warning", radar, false, false, false);
@@ -320,7 +330,7 @@ int main() {
             if (has(row_text(q, i, 0, 100), "notes")) notes = true;
         }
         CHECK(!keys && !notes);
-        CHECK(has(row_text(q, 0, 0, 100), "vtweather"));
+        CHECK(has(row_text(q, q.rows - view_rows, 0, 100), "vtweather"));
 
         // no notes, no notes card, even when asked
         vtscreen::Picture r;
@@ -330,7 +340,7 @@ int main() {
 
         // a short screen: what does not fit under the others is left out, and what does is still drawn
         vtscreen::Picture s;
-        s.init(14, 100);                                              // 11 usable rows: the view card (5) and the keys card (10) cannot both fit
+        s.init(14, 100);                                              // 15 rows: the view card (6) leaves 9, so the notes (3) fit and the keys (12) cannot
         draw_cards(s, view, settings, "a warning", radar, true, true, false);
         bool short_keys = false, short_notes = false, short_view = false;
         for (int i = 0; i < s.rows; i++) {
@@ -342,7 +352,7 @@ int main() {
         CHECK(!short_keys);
         CHECK(short_notes);                                           // the warning comes before the keys, so it is the one kept
 
-        // the stack stops short of the bottom rows, where the rain card goes: the
+        // the stack stops short of the view card at the bottom: the
         // view card (6 rows), a notes card with one note (3) and the keys card (12) need 21 rows
         auto keys_shown_with = [&](int picture_rows) {
             vtscreen::Picture t;
@@ -355,8 +365,8 @@ int main() {
         CHECK(card_size(view_card(view, settings, radar), 100).rows == 6);
         CHECK(card_size(help_card(), 100).rows == 12);
         CHECK(card_size(notes_card("a warning"), 100).rows == 3);
-        CHECK(!keys_shown_with(24));                                  // 24 rows, 4 kept free: 20 to use
-        CHECK(keys_shown_with(25));                                   // 21 to use: just fits
+        CHECK(!keys_shown_with(20));                                  // 20 rows, 6 kept free for the view card: 14 to use
+        CHECK(keys_shown_with(21));                                   // 15 to use: just fits
     }
 
     // ---- the rain card: the key to the rain
@@ -375,19 +385,19 @@ int main() {
         vtscreen::Picture p;
         p.init(29, 100);
         draw_cards(p, view, settings, "", "", false, false, true);
-        const int bottom = p.rows - 1;                                // the bottom row
-        const int left = 100 - CARD_MARGIN - (LEGEND_WIDTH + 4);
-        CHECK(at(p, bottom, left) == U'╰' && at(p, bottom, 99 - CARD_MARGIN) == U'╯');
-        CHECK(at(p, bottom - 3, left) == U'╭');
-        CHECK(has(row_text(p, bottom - 3, left, LEGEND_WIDTH + 4), "rain"));
-        const std::u32string words = row_text(p, bottom - 2, left + 2, LEGEND_WIDTH);
+        const int top = 0;                                            // the top row
+        const int left = CARD_MARGIN;                                 // in the top left corner
+        CHECK(at(p, top, left) == U'╭' && at(p, top, left + LEGEND_WIDTH + 3) == U'╮');
+        CHECK(at(p, top + 3, left) == U'╰');
+        CHECK(has(row_text(p, top, left, LEGEND_WIDTH + 4), "rain"));
+        const std::u32string words = row_text(p, top + 1, left + 2, LEGEND_WIDTH);
         CHECK(has(words, "light rain") && has(words, "heavy"));
         CHECK(words.find(U"light rain") < words.find(U"heavy"));
         CHECK(words.size() == (size_t)LEGEND_WIDTH);
         CHECK(words.find(U"light rain") == 0);                         // one at each end of the strip
         CHECK(words.rfind(U"heavy") == words.size() - 5);
         // the strip: cells of the rain's own kind, brighter and changing colour along it, holding still
-        const int strip = bottom - 1;
+        const int strip = top + 2;
         double before = 0;
         for (int i = 0; i < LEGEND_WIDTH; i++) {
             const vtscreen::PicCell& c = p.at(strip, left + 2 + i);
@@ -502,7 +512,7 @@ int main() {
         CHECK(driving_card(GpsState::Off, fix, "", 0, car).lines.empty());
         CHECK(driving_card(GpsState::NoFile, fix, "", 0, car).lines.empty());
 
-        // drawn in the bottom left corner, and not when there are no lines or not asked for
+        // drawn in the top right corner, and not when there are no lines or not asked for
         View view;
         view.set_centre({37.69, -97.34});
         view.set_zoom_km(572);
@@ -512,9 +522,10 @@ int main() {
         p.init(22, 100);
         draw_cards(p, view, settings, "", "", false, false, false, &c);
         const CardSize size = card_size(c, 100);
-        const int top = p.rows - size.rows;
-        CHECK(at(p, top, CARD_MARGIN) == U'╭');
-        CHECK(at(p, p.rows - 1, CARD_MARGIN) == U'╰');
+        const int top = 0;
+        const int left = 100 - CARD_MARGIN - size.cols;
+        CHECK(at(p, top, left) == U'╭');
+        CHECK(at(p, size.rows - 1, left) == U'╰');
         CHECK(has(row_text(p, top, 0, 100), "driving"));
         CHECK(has(row_text(p, top + 2, 0, 100), "62 mph"));
         vtscreen::Picture q;
@@ -524,32 +535,31 @@ int main() {
         const Card empty = driving_card(GpsState::NoFile, fix, "", 0, car);
         draw_cards(q, view, settings, "", "", false, false, false, &empty);
         for (int i = 0; i < q.rows; i++) CHECK(!has(row_text(q, i, 0, 100), "driving"));
-        // both bottom cards at once: the driving card on the left, the rain card on the right, no overlap
+        // the three at once: the rain card in the top left, the driving card in the top right (the first of that stack),
+        // the view card in the bottom right, no overlap
         vtscreen::Picture both;
         both.init(22, 100);
         draw_cards(both, view, settings, "", "", false, false, true, &c);
-        CHECK(has(row_text(both, both.rows - 4, 0, 100), "driving") || has(row_text(both, both.rows - 5, 0, 100), "driving"));
-        bool rain = false;
-        for (int i = 0; i < both.rows; i++) if (has(row_text(both, i, 0, 100), "rain")) rain = true;
-        CHECK(rain);
-        CHECK(CARD_MARGIN + size.cols < 100 - CARD_MARGIN - (LEGEND_WIDTH + 4));     // they do not touch at 100 columns
+        CHECK(has(row_text(both, 0, 0, 100), "driving") && has(row_text(both, 0, 0, 100), "rain"));
+        CHECK(has(row_text(both, both.rows - card_size(view_card(view, settings, ""), 100).rows, 0, 100), "vtweather"));
+        CHECK(CARD_MARGIN + LEGEND_WIDTH + 4 < 100 - CARD_MARGIN - size.cols);       // they do not touch at 100 columns
     }
 
     // ---- when the keys card and the notes card come and go
     {
         CardsState state;
         CHECK(state.help_visible(0, false));                          // shown at the start
-        CHECK(state.help_visible(29.9, false));
-        CHECK(!state.help_visible(30.0, false));                      // 30 seconds after the last key
+        CHECK(state.help_visible(4.9, false));
+        CHECK(!state.help_visible(5.0, false));                       // 5 seconds after the last key
         CHECK(!state.help_visible(500, false));
         state.key_pressed(100);
         CHECK(state.help_visible(100, false));                        // any key brings it back
-        CHECK(state.help_visible(129.9, false));
-        CHECK(!state.help_visible(130, false));
-        state.key_pressed(120);                                       // every key press starts the 30 seconds again
-        CHECK(state.help_visible(149.9, false));
-        CHECK(!state.help_visible(150, false));
-        CHECK(!state.help_visible(125, true));                        // never while the go-to prompt is open
+        CHECK(state.help_visible(104.9, false));
+        CHECK(!state.help_visible(105, false));
+        state.key_pressed(120);                                       // every key press starts the 5 seconds again
+        CHECK(state.help_visible(124.9, false));
+        CHECK(!state.help_visible(125, false));
+        CHECK(!state.help_visible(122, true));                        // never while the go-to prompt is open
 
         CardsState fresh;
         CHECK(fresh.notes_visible("a warning"));

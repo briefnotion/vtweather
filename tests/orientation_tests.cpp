@@ -1,5 +1,6 @@
 // Tests for which way is up: when the map turns (heading up, following, moving), how it eases round to a new
 // direction the short way, and that the layers that depend on the view draw correctly with the map turned.
+#include <algorithm>
 #include <cmath>
 #include <random>
 #include <string>
@@ -271,6 +272,53 @@ int main() {
         // the labels have one decimal at this zoom (lines every 0.2 degrees), never more
         for (size_t i = 0; i + 2 < text.size(); i++)
             CHECK(!(text[i] == '.' && text[i + 1] >= '0' && text[i + 1] <= '9' && text[i + 2] >= '0' && text[i + 2] <= '9'));
+    }
+
+    // ---- the grid's numbers on a turned map: a slanted line crosses several cells of the edge, and is labelled once
+    {
+        for (double zoom : {40.0, 65.0, 150.0, 600.0})
+        for (double heading : {0.0, 20.0, 37.0, 45.0, 80.0, 90.0, 135.0, 200.0, 270.0, 288.0, 333.0}) {
+            View v;
+            v.set_cell_aspect(2.0);
+            v.set_size(100, 30);
+            v.set_centre({37.69, -97.34});
+            v.set_zoom_km(zoom);
+            v.set_heading(heading);
+            const CellGrid grid(v);
+            vtscreen::Picture p;
+            p.init(29, 100);
+            LayerBlend blend(p);
+            draw_graticule(v, grid, p, blend, false);
+            auto read = [&](int row, int from) {                              // the letters of a row from a column on, as text
+                std::string t;
+                for (int c = from; c < p.cols; c++) t += p.at(row, c).text && p.at(row, c).ch < 128 ? (char)p.at(row, c).ch : ' ';
+                return t;
+            };
+            // down the left edge: no number twice
+            std::vector<std::string> seen;
+            for (int r = 0; r < p.rows - 1; r++) {
+                std::string label = read(r, 0).substr(0, 8);
+                label = label.substr(0, label.find(' '));
+                if (label.empty()) continue;
+                CHECK(label.back() == 'N' || label.back() == 'S');
+                CHECK(std::find(seen.begin(), seen.end(), label) == seen.end());
+                seen.push_back(label);
+            }
+            // along the bottom: each number is a whole one (not letters laid over each other), and no number twice
+            const std::string bottom = read(p.rows - 1, 8);
+            std::vector<std::string> longitudes;
+            for (size_t i = 0; i < bottom.size();) {
+                if (bottom[i] == ' ') { i++; continue; }
+                size_t end = bottom.find(' ', i);
+                if (end == std::string::npos) end = bottom.size();
+                const std::string word = bottom.substr(i, end - i);
+                CHECK(word.back() == 'E' || word.back() == 'W' || end == bottom.size());   // (the last may be cut by the edge)
+                CHECK(word.size() <= 7);                                       // "97.34W" at most, never "9999997.2W"
+                CHECK(std::find(longitudes.begin(), longitudes.end(), word) == longitudes.end());
+                longitudes.push_back(word);
+                i = end;
+            }
+        }
     }
 
     if (failures == 0) std::printf("all orientation tests passed\n");

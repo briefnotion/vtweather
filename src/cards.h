@@ -1,18 +1,18 @@
 // The cards on screen and where they go. A card is the little framed window from card.h; this is
 // what each one says and how they are stacked.
 //
-//   top right      the view card (the place, where the map is centred, the scale, the radar's
-//                  scan time), always shown; under it the notes card, the warnings from starting
-//                  up (a settings file that was not found, say), which stays until the first key
-//                  press; under that the keys card, which is shown at the start and again for
-//                  HELP_SECONDS after any key press, so it is there while you are moving about and
-//                  goes away when you are not
-//   bottom right  the rain card, the key to the rain (k shows and hides it): a line of words and a
+//   top right      the driving card (the GPS position, speed and heading), when there is a GPS file; under it
+//                  the notes card, the warnings from starting up (a settings file that was not found, say),
+//                  which stays until the first key press; under that the keys card, which is shown at the
+//                  start and again for HELP_SECONDS after any key press, so it is there while you are moving
+//                  about and goes away when you are not
+//   bottom right  the view card (where the map is centred, the radar's scan time and how old it is, which way is up),
+//                  always shown
+//   top left       the rain card, the key to the rain (k shows and hides it): a line of words and a
 //                  strip from light to heavy rain in the cells the rain is drawn with
-//   bottom left    the driving card (the GPS position, speed and heading), when there is a GPS file
 //
 // A card that does not fit under the ones above it is left out; the top right stack never reaches the
-// rows at the bottom that the rain card uses.
+// view card at the bottom.
 #pragma once
 
 #include <string>
@@ -27,8 +27,7 @@
 
 namespace vtw {
 
-constexpr double HELP_SECONDS = 30;        // how long the keys card stays after the last key press
-constexpr int CARDS_FREE_ROWS_AT_BOTTOM = 4;     // the rain card takes the bottom four rows
+constexpr double HELP_SECONDS = 5;         // how long the keys card stays after the last key press
 
 // When the cards that come and go are shown.
 struct CardsState {
@@ -51,8 +50,8 @@ Card legend_card();                              // the key to the rain
 // lines, slanting lines, both ways), in the band's colour, or white if white is true. In colour there is also a strip of the
 // background tints, faint rain on the left to severe on the right.
 Card pen_legend_card(bool white);
-constexpr int PEN_LEGEND_ROWS = 6;               // its height with the frame without colour: the top right stack keeps clear of that
-constexpr int PEN_LEGEND_COLOUR_ROWS = 7;        // many rows at the bottom, and of one more in colour, for the strip
+constexpr int PEN_LEGEND_ROWS = 6;               // its height with the frame without colour
+constexpr int PEN_LEGEND_COLOUR_ROWS = 7;        // and one more in colour, for the strip
 constexpr int PEN_TINT_STRIP = 16;               // the cells in the strip
 
 // The driving card: what the GPS says, in miles per hour and feet. With a fix it has the position, the speed (and
@@ -63,9 +62,12 @@ constexpr int PEN_TINT_STRIP = 16;               // the cells in the strip
 Card driving_card(GpsState state, const GpsFix& fix, const std::string& problem, double age_seconds, const Car& car,
                   bool following = false);
 
-// Draw the cards that are due: the stack in the top right corner, and the rain card in the bottom
-// right if show_legend is true and the screen is big enough for it, and the driving card (if it has lines) in the
-// bottom left. pen_rain says which key to the rain: 0 the letters' (the strip), 1 the pen's lines in colour, 2 the pen's lines
+// The first column of the view card (the one in the bottom right), which is as far right as the cards go there.
+int view_card_left(const vtscreen::Picture& picture, const View& view, const Settings& settings, const std::string& radar_status, bool heading_up = false);
+
+// Draw the cards that are due: the stack in the top right corner (the driving card if it has lines, the notes, the
+// keys), the view card in the bottom right, and the rain card in the top left if show_legend is true and the screen is
+// big enough for it. pen_rain says which key to the rain: 0 the letters' (the strip), 1 the pen's lines in colour, 2 the pen's lines
 // without colour.
 void draw_cards(vtscreen::Picture& picture, const View& view, const Settings& settings, const std::string& notes,
                 const std::string& radar_status, bool show_help, bool show_notes, bool show_legend,

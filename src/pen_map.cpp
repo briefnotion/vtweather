@@ -5,6 +5,7 @@
 #include <limits>
 #include <utility>
 
+#include "draw_grid.h"
 #include "ground_map.h"
 #include "rain_pen.h"
 
@@ -13,6 +14,7 @@ namespace vtw {
 namespace {
 
 constexpr double TINY = 1e-12;
+constexpr double GRID_DASH_PIXELS = 8, GRID_GAP_PIXELS = 8;      // the grid's lines are broken like this
 
 // The part of the segment a to b inside the box 0..w by 0..h, as the range t0..t1 of the way along it (Liang-Barsky).
 bool clip_to_box(CellPoint a, CellPoint b, double w, double h, double& t0, double& t1) {
@@ -192,6 +194,42 @@ void clip_to_cells(const std::vector<CellPoint>& line, int cols, int rows, const
     flush();
 }
 
+std::vector<std::vector<CellPoint>> dash_line(const std::vector<CellPoint>& line, int cell_w, int cell_h, double dash_px, double gap_px) {
+    std::vector<std::vector<CellPoint>> dashes;
+    if (cell_w <= 0 || cell_h <= 0 || !(dash_px > 0) || !(gap_px >= 0)) return dashes;
+    std::vector<CellPoint> current;
+    bool in_dash = true;
+    double left = dash_px;                                 // pixels left of this dash or gap
+    auto flush = [&]() {
+        if (current.size() > 1) dashes.push_back(current);
+        current.clear();
+    };
+    for (size_t i = 1; i < line.size(); i++) {
+        const CellPoint a = line[i - 1], b = line[i];
+        if (!finite(a) || !finite(b)) { flush(); in_dash = true; left = dash_px; continue; }
+        const double length = std::hypot((b.col - a.col) * cell_w, (b.row - a.row) * cell_h);     // in pixels
+        if (!(length > 0)) continue;
+        auto at = [&](double pixels) { const double t = pixels / length; return CellPoint{a.col + t * (b.col - a.col), a.row + t * (b.row - a.row)}; };
+        double pos = 0;
+        while (pos < length) {
+            const double use = std::min(left, length - pos);
+            if (in_dash) {
+                if (current.empty()) current.push_back(at(pos));
+                current.push_back(at(pos + use));
+            }
+            pos += use;
+            left -= use;
+            if (left <= 1e-9) {                            // this dash or gap is used up: the other kind begins
+                in_dash = !in_dash;
+                if (in_dash) left = dash_px;
+                else { flush(); left = gap_px; }
+            }
+        }
+    }
+    flush();
+    return dashes;
+}
+
 PenStyle pen_style(LayerKind kind) {
     switch (kind) {
         case LayerKind::River: return {70, 140, 205, 1};
@@ -205,11 +243,9 @@ PenStyle pen_style(LayerKind kind) {
 
 PenStyle pen_style_coast() { return {190, 170, 120, 1}; }
 
-std::shared_ptr<const vtpen::Drawing> make_pen_map(const BaseMap& map, const View& view, int cell_w, int cell_h, const Blocked& blocked, bool white, const RainContours* rain) {
+std::shared_ptr<const vtpen::Drawing> make_pen_map(const BaseMap& map, const View& view, int cell_w, int cell_h, const Blocked& blocked, bool white, const RainContours* rain, bool grid) {
     if (cell_w <= 0 || cell_h <= 0 || view.cols() <= 0 || view.rows() <= 0) return nullptr;
     auto drawing = std::make_shared<vtpen::Drawing>(view.cols() * cell_w, view.rows() * cell_h);
-    const int detail = choose_detail(map, view);
-    if (detail < 0) return drawing;
     const GeoBox screen = view.box(0.05);
     Blocked all_clear;                                           // used if the cells given are not the size of the view
     const Blocked* mask = &blocked;
@@ -219,8 +255,18 @@ std::shared_ptr<const vtpen::Drawing> make_pen_map(const BaseMap& map, const Vie
     }
     LineAdder adder(*drawing, view.cols(), view.rows(), cell_w, cell_h, *mask, white);
 
-    // the rain first, light to severe, so the map's lines are on top of it
+    // the grid first of all: dim, under everything
+    if (grid) {
+        adder.style({55, 85, 115, 1});
+        for (const std::vector<CellPoint>& line : graticule_lines(view))
+            for (const std::vector<CellPoint>& dash : dash_line(line, cell_w, cell_h, GRID_DASH_PIXELS, GRID_GAP_PIXELS)) adder.add(dash);   // broken: the pen has no dashed line
+    }
+
+    // the rain next, light to severe, so the map's lines are on top of it
     if (rain) draw_rain_lines(*drawing, *rain, view.cols(), view.rows(), cell_w, cell_h, *mask, white);
+
+    const int detail = choose_detail(map, view);
+    if (detail < 0) return drawing;                              // no map for this view: what is above is all
 
     // lowest first, so what is drawn later is on top: rivers, roads, highways, the coast, state borders, country borders
     if (const MapLayer* layer = find_layer(map, LayerKind::River, detail)) { adder.style(pen_style(LayerKind::River)); add_lines(*layer, view, screen, adder); }
@@ -237,7 +283,7 @@ std::shared_ptr<const vtpen::Drawing> make_pen_map(const BaseMap& map, const Vie
 }
 
 void PenMap::update(const View& view, vtscreen::Picture& picture, int cell_w, int cell_h, double now, bool on, bool white,
-                    const RadarFrame* radar, uint64_t radar_id) {
+                    const RadarFrame* radar, uint64_t radar_id, bool grid) {
     const bool rain = radar != nullptr && radar->width > 0;
     if (!on || cell_w <= 0 || cell_h <= 0) {
         drawing_.reset();
@@ -245,7 +291,7 @@ void PenMap::update(const View& view, vtscreen::Picture& picture, int cell_w, in
         return;
     }
     const bool same_size = have_ && cols_ == view.cols() && rows_ == view.rows() && cell_w_ == cell_w && cell_h_ == cell_h && white_ == white &&
-                           have_rain_ == rain && (!rain || radar_id_ == radar_id);
+                           have_rain_ == rain && (!rain || radar_id_ == radar_id) && grid_ == grid;
     Blocked blocked = blocked_cells(picture, view.cols(), view.rows());
     const bool same = same_size && centre_.lat == view.centre().lat && centre_.lon == view.centre().lon && zoom_ == view.zoom_km() &&
                       aspect_ == view.cell_aspect() && heading_ == view.heading() && blocked == blocked_;
@@ -264,8 +310,8 @@ void PenMap::update(const View& view, vtscreen::Picture& picture, int cell_w, in
             }
             contours = &contours_;
         }
-        drawing_ = make_pen_map(map_, view, cell_w, cell_h, blocked, white, contours);
-        have_rain_ = rain; radar_id_ = radar_id;
+        drawing_ = make_pen_map(map_, view, cell_w, cell_h, blocked, white, contours, grid);
+        grid_ = grid; have_rain_ = rain; radar_id_ = radar_id;
         cols_ = view.cols(); rows_ = view.rows(); cell_w_ = cell_w; cell_h_ = cell_h; white_ = white;
         centre_ = view.centre(); zoom_ = view.zoom_km(); aspect_ = view.cell_aspect(); heading_ = view.heading();
         blocked_ = std::move(blocked);

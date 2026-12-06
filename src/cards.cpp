@@ -1,4 +1,5 @@
 #include "cards.h"
+
 #include "rain_contours.h"
 #include "rain_style.h"
 
@@ -21,6 +22,23 @@ const Rgb KEY_COLOUR{235, 235, 235};
 CardLine plain(const std::string& text, Rgb colour) { return {"", text, KEY_COLOUR, colour}; }
 CardLine keyed(const std::string& key, const std::string& text, Rgb colour) { return {key, text, KEY_COLOUR, colour}; }
 
+// The radar's one line cut into two, so the card can be narrow: a failed update has its own line (after "; "), else the line is
+// cut at its last ", " that is not inside brackets ("radar: scan 02:58 (08:58Z), 5 min old" -> the scan, and how old it is). A
+// line with neither stays whole.
+std::vector<std::string> status_lines(const std::string& status) {
+    const size_t failure = status.find("; ");
+    if (failure != std::string::npos) return {status.substr(0, failure), status.substr(failure + 2)};
+    size_t cut = std::string::npos;
+    int depth = 0;
+    for (size_t i = 0; i < status.size(); i++) {
+        if (status[i] == '(') depth++;
+        else if (status[i] == ')') depth = std::max(0, depth - 1);
+        else if (depth == 0 && status[i] == ',' && i + 1 < status.size() && status[i + 1] == ' ') cut = i;
+    }
+    if (cut == std::string::npos) return {status};
+    return {status.substr(0, cut), status.substr(cut + 2)};
+}
+
 }  // namespace
 
 Card view_card(const View& view, const Settings& /*settings*/, const std::string& radar_status, bool heading_up) {
@@ -31,9 +49,7 @@ Card view_card(const View& view, const Settings& /*settings*/, const std::string
     std::snprintf(text, sizeof text, "centre %s %s", degrees_text(centre.lat, 'N', 'S').c_str(),
                   degrees_text(centre.lon, 'E', 'W').c_str());
     card.lines.push_back(plain(text, {170, 170, 170}));
-    std::snprintf(text, sizeof text, "%.0f km across, %.2f km per column", view.zoom_km(), view.km_per_col());
-    card.lines.push_back(plain(text, {170, 170, 170}));
-    card.lines.push_back(plain(radar_status, {150, 200, 150}));
+    for (const std::string& line : status_lines(radar_status)) card.lines.push_back(plain(line, {150, 200, 150}));
     const bool turned = view.heading() > 0.5 && view.heading() < 359.5;
     if (turned) card.lines.push_back(plain(std::string("heading up, north ") + arrow_glyph(0, view.heading()), {170, 170, 170}));
     else card.lines.push_back(plain(heading_up ? "heading up (north up while slow)" : "north up", {170, 170, 170}));
@@ -153,23 +169,27 @@ Card driving_card(GpsState state, const GpsFix& fix, const std::string& problem,
     return card;
 }
 
+int view_card_left(const vtscreen::Picture& picture, const View& view, const Settings& settings, const std::string& radar_status, bool heading_up) {
+    return picture.cols - CARD_MARGIN - card_size(view_card(view, settings, radar_status, heading_up), picture.cols).cols;
+}
+
 void draw_cards(vtscreen::Picture& picture, const View& view, const Settings& settings, const std::string& notes,
                 const std::string& radar_status, bool show_help, bool show_notes, bool show_legend,
                 const Card* driving, bool heading_up, int pen_rain) {
-    const int pen_rows = pen_rain == 1 ? PEN_LEGEND_COLOUR_ROWS : PEN_LEGEND_ROWS;
-    const int rows_available = picture.rows - (pen_rain != 0 ? std::max(CARDS_FREE_ROWS_AT_BOTTOM, pen_rows) : CARDS_FREE_ROWS_AT_BOTTOM);
+    const Card where = view_card(view, settings, radar_status, heading_up);
+    const int rows_available = picture.rows - card_size(where, picture.cols).rows;     // the stack keeps clear of the view card
     int offset = 0;
     auto stack = [&](const Card& card) {
         const CardSize size = card_size(card, picture.cols);
         if (size.rows == 0 || offset + size.rows > rows_available) return;
         if (draw_card(picture, card, Corner::TopRight, offset)) offset += size.rows;
     };
-    stack(view_card(view, settings, radar_status, heading_up));
+    if (driving != nullptr && !driving->lines.empty()) stack(*driving);
     if (show_notes && !notes.empty()) stack(notes_card(notes));      // a warning is never the card left out
     if (show_help) stack(help_card());
+    draw_card(picture, where, Corner::BottomRight, 0);
     if (show_legend && picture.cols >= LEGEND_MIN_COLS && picture.rows >= LEGEND_MIN_ROWS)
-        draw_card(picture, pen_rain == 0 ? legend_card() : pen_legend_card(pen_rain == 2), Corner::BottomRight, 0);
-    if (driving != nullptr && !driving->lines.empty()) draw_card(picture, *driving, Corner::BottomLeft, 0);
+        draw_card(picture, pen_rain == 0 ? legend_card() : pen_legend_card(pen_rain == 2), Corner::TopLeft, 0);
 }
 
 }  // namespace vtw

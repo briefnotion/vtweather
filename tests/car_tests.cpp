@@ -1,9 +1,11 @@
 // Tests for the car: when it counts as moving (with a gap so it does not flicker), holding the position
 // while slow, starting from a fresh fix, the arrow and its eight directions, and drawing it on the map.
+#include <cmath>
 #include <string>
 
 #include "check.h"
 #include "src/car.h"
+#include "src/car_pen.h"
 
 using namespace vtw;
 
@@ -24,6 +26,7 @@ char32_t at(const vtscreen::Picture& p, int row, int col) {
     const vtscreen::PicCell& c = p.at(row, col);
     return c.text ? c.ch : U' ';
 }
+char32_t at_cell(const vtscreen::Picture& p, int row, int col) { return at(p, row, col); }
 
 }  // namespace
 
@@ -280,6 +283,161 @@ int main() {
         car.update(GpsState::Fix, reading(84.0, 10.0, 60));
         follow_car(true, car, view);
         CHECK(view.centre().lat <= MAX_CENTRE_LATITUDE + 1e-9);
+    }
+
+
+    // ---- the car as a drawn arrow or dot (for when the map's lines are drawn with the pen)
+    {
+        // the drawing: inked at the middle and toward where it points, clear behind it, for every direction
+        const double size = 17;
+        for (double angle : {0.0, 45.0, 90.0, 135.0, 180.0, 225.0, 270.0, 315.0}) {
+            const auto arrow = make_car_arrow(30, 30, angle, size, 60, 60);
+            CHECK(arrow != nullptr && arrow->width() == 60 && arrow->height() == 60);
+            vtpen::Canvas canvas(60, 60, arrow->width(), arrow->height());
+            canvas.set_edge_levels(1);
+            arrow->draw(canvas);
+            const double rad = angle * 3.14159265358979323846 / 180.0;
+            const double dx = std::sin(rad), dy = -std::cos(rad);                            // the way it points, on the screen
+            auto inked = [&](double distance) {
+                return canvas.pixel((int)std::lround(30 + dx * distance), (int)std::lround(30 + dy * distance)) != canvas.background();
+            };
+            CHECK(inked(0));                                                                // the middle
+            CHECK(inked(0.7 * size));                                                        // toward the tip
+            CHECK(!inked(-0.7 * size));                                                      // the notch at the back is clear
+            CHECK(!inked(1.4 * size));                                                       // and nothing past the tip
+            int ink = 0;
+            for (int y = 0; y < 60; y++) for (int x = 0; x < 60; x++) ink += canvas.pixel(x, y) != canvas.background();
+            CHECK(ink > 150 && ink < 900);                                                   // an arrow, not a speck or a block
+        }
+        CHECK(make_car_arrow(0, 0, 0, 10, 0, 10) == nullptr);
+
+        // the dot: a round disc, filled, about as wide as it is tall, and nothing outside its radius
+        {
+            const double radius = 7.65;
+            const auto dot = make_car_stop(20, 20, radius, 40, 40);
+            CHECK(dot != nullptr && dot->width() == 40 && dot->height() == 40);
+            vtpen::Canvas canvas(40, 40, dot->width(), dot->height());
+            canvas.set_edge_levels(1);
+            dot->draw(canvas);
+            auto inked = [&](int x, int y) { return canvas.pixel(x, y) != canvas.background(); };
+            CHECK(inked(20, 20) && inked(20 + 6, 20) && inked(20 - 6, 20) && inked(20, 20 + 6) && inked(20, 20 - 6));
+            CHECK(!inked(20 + 11, 20) && !inked(20, 20 - 11) && !inked(20 + 9, 20 + 9));
+            int ink = 0;
+            for (int y = 0; y < 40; y++) for (int x = 0; x < 40; x++) ink += inked(x, y);
+            CHECK(ink > 0.8 * 3.14159 * radius * radius && ink < 1.3 * 3.14159 * radius * radius);
+            CHECK(make_car_stop(0, 0, 5, 0, 10) == nullptr);
+        }
+
+        // the cells it goes over: the whole arrow, kept inside the screen
+        const CarArrowSpot middle = car_arrow_spot(450, 255, size, 9, 17, 100, 30);          // the middle of a 100 x 30 screen of 9 x 17 cells
+        CHECK(middle.cols > 0 && middle.rows > 0);
+        CHECK(middle.col * 9 <= 450 - size && (middle.col + middle.cols) * 9 >= 450 + size);
+        CHECK(middle.row * 17 <= 255 - size && (middle.row + middle.rows) * 17 >= 255 + size);
+        const CarArrowSpot corner = car_arrow_spot(2, 3, size, 9, 17, 100, 30);
+        CHECK(corner.col == 0 && corner.row == 0 && corner.cols > 0 && corner.rows > 0);
+        const CarArrowSpot far_corner = car_arrow_spot(899, 509, size, 9, 17, 100, 30);
+        CHECK(far_corner.col + far_corner.cols == 100 && far_corner.row + far_corner.rows == 30);
+        CHECK(car_arrow_spot(-200, 100, size, 9, 17, 100, 30).rows == 0);                      // well off the screen
+        CHECK(car_arrow_spot(100, 100, size, 0, 17, 100, 30).rows == 0);                       // no cell size
+
+        View view;
+        view.set_cell_aspect(2.0);
+        view.set_centre({37.0, -97.0});
+        view.set_zoom_km(100);
+        view.set_size(100, 30);
+        auto vectors_on = [](const vtscreen::Picture& picture) { return picture.vectors.size(); };
+
+        // moving with a direction: one drawing, over the car, which is kept while nothing changes
+        Car car;
+        car.update(GpsState::Fix, reading(37.0, -97.0, 50, 90));
+        CarPen pen;
+        vtscreen::Picture first;
+        first.init(30, 100);
+        pen.update(view, car, first, 9, 17);
+        CHECK(vectors_on(first) == 1);
+        vtscreen::Picture second;
+        second.init(30, 100);
+        pen.update(view, car, second, 9, 17);
+        CHECK(vectors_on(second) == 1 && second.vectors[0].drawing == first.vectors[0].drawing);      // the same drawing, so it is not sent again
+        CHECK(first.vectors[0].row == second.vectors[0].row && first.vectors[0].col == second.vectors[0].col);
+        double col, row;
+        view.to_cell({37.0, -97.0}, col, row);
+        const vtscreen::VectorPlacement& over = first.vectors[0];
+        CHECK(over.col <= col && over.col + over.cols >= col && over.row <= row && over.row + over.rows >= row);   // over the car
+
+        // a turn of a degree or two is not a new drawing; a turn of ten degrees is
+        car.update(GpsState::Fix, reading(37.0, -97.0, 50, 91.5));
+        vtscreen::Picture nudged;
+        nudged.init(30, 100);
+        pen.update(view, car, nudged, 9, 17);
+        CHECK(vectors_on(nudged) == 1 && nudged.vectors[0].drawing == first.vectors[0].drawing);
+        car.update(GpsState::Fix, reading(37.0, -97.0, 50, 100));
+        vtscreen::Picture turned;
+        turned.init(30, 100);
+        pen.update(view, car, turned, 9, 17);
+        CHECK(vectors_on(turned) == 1 && turned.vectors[0].drawing != first.vectors[0].drawing);
+
+        // a car that has moved is a new drawing, at its new place
+        car.update(GpsState::Fix, reading(37.05, -97.0, 50, 100));
+        vtscreen::Picture moved;
+        moved.init(30, 100);
+        pen.update(view, car, moved, 9, 17);
+        CHECK(vectors_on(moved) == 1 && moved.vectors[0].drawing != turned.vectors[0].drawing && moved.vectors[0].row != turned.vectors[0].row);
+
+        auto east_car = []() {
+            Car moving;
+            moving.update(GpsState::Fix, reading(37.0, -97.0, 50, 90));
+            return moving;
+        };
+        // a car that is slow: a dot at its place, a drawing of its own, kept while nothing changes, and the arrow comes back
+        Car slow;
+        slow.update(GpsState::Fix, reading(37.0, -97.0, 0.5, 90));
+        vtscreen::Picture dot1, dot2, back;
+        dot1.init(30, 100);
+        dot2.init(30, 100);
+        back.init(30, 100);
+        pen.update(view, slow, dot1, 9, 17);
+        CHECK(vectors_on(dot1) == 1 && dot1.vectors[0].drawing != first.vectors[0].drawing);
+        pen.update(view, slow, dot2, 9, 17);
+        CHECK(vectors_on(dot2) == 1 && dot2.vectors[0].drawing == dot1.vectors[0].drawing);
+        view.to_cell({37.0, -97.0}, col, row);
+        CHECK(dot1.vectors[0].col <= col && dot1.vectors[0].col + dot1.vectors[0].cols >= col);
+        CHECK(dot1.vectors[0].row <= row && dot1.vectors[0].row + dot1.vectors[0].rows >= row);
+        pen.update(view, east_car(), back, 9, 17);
+        CHECK(vectors_on(back) == 1 && back.vectors[0].drawing != dot1.vectors[0].drawing);
+
+        // nothing for a car with no fix, off the screen, or when the cell size is not known
+        vtscreen::Picture none;
+        none.init(30, 100);
+        Car lost;
+        pen.update(view, lost, none, 9, 17);
+        CHECK(vectors_on(none) == 0);
+        pen.update(view, car, none, 0, 0);
+        CHECK(vectors_on(none) == 0);
+        Car far;
+        far.update(GpsState::Fix, reading(45.0, -97.0, 50, 0));
+        pen.update(view, far, none, 9, 17);
+        CHECK(vectors_on(none) == 0);
+
+        // the letter: with the car drawn the other way, no letter, moving or slow
+        vtscreen::Picture letters;
+        letters.init(30, 100);
+        draw_car(view, car, letters, false);
+        Car stopped;
+        stopped.update(GpsState::Fix, reading(37.0, -97.0, 0.5, 90));
+        draw_car(view, stopped, letters, false);
+        for (const vtscreen::PicCell& c : letters.cell) CHECK(!c.text);
+        view.to_cell({37.0, -97.0}, col, row);
+        vtscreen::Picture plus;
+        plus.init(30, 100);
+        draw_car(view, stopped, plus);                                                      // the default is still the letter +
+        CHECK(at_cell(plus, (int)row, (int)col) == U'+');
+        vtscreen::Picture both;
+        both.init(30, 100);
+        Car east;
+        east.update(GpsState::Fix, reading(37.0, -97.0, 50, 90));
+        draw_car(view, east, both);                                                         // the default is still the letter arrow
+        CHECK(at_cell(both, (int)row, (int)col) == U'→');
     }
 
     if (failures == 0) std::printf("all car tests passed\n");

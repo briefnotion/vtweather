@@ -1,5 +1,6 @@
 #include "draw_grid.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 
@@ -34,17 +35,49 @@ bool line_between(double low, double high, double step) {
     return std::floor(low / step) != std::floor(high / step);
 }
 
+// Degrees between the lines. From the ground distance at the centre, not from two points on the screen, so that it does
+// not change when the map is turned.
+double graticule_step(const View& view) {
+    const double lon_per_col = view.km_per_col() / (KM_PER_DEGREE * std::cos(view.centre().lat * PI / 180.0));
+    return nice_step(MIN_CELLS_BETWEEN_LINES * lon_per_col);
+}
+
+constexpr int LINE_SEGMENTS = 64;                  // each line is followed in this many steps
+constexpr int MOST_LINES = 200;                    // of each kind (far more than a screen can hold)
+
 }  // namespace
 
-void draw_graticule(const View& view, const CellGrid& grid, vtscreen::Picture& picture, LayerBlend& blend) {
+std::vector<std::vector<CellPoint>> graticule_lines(const View& view) {
+    std::vector<std::vector<CellPoint>> lines;
+    const double step = graticule_step(view);
+    const GeoBox box = view.box(0.05);
+    if (!(step > 0) || !std::isfinite(step) || !(box.east - box.west <= 180) || !(box.east > box.west) || !(box.north > box.south)) return lines;
+    auto follow = [&](bool along_lat, double fixed) {      // along_lat: a line of latitude (fixed), going east
+        std::vector<CellPoint> line;
+        for (int i = 0; i <= LINE_SEGMENTS; i++) {
+            const double t = (double)i / LINE_SEGMENTS;
+            const GeoPoint place = along_lat ? GeoPoint{fixed, box.west + t * (box.east - box.west)}
+                                             : GeoPoint{box.south + t * (box.north - box.south), fixed};
+            CellPoint p;
+            view.to_cell(place, p.col, p.row);
+            line.push_back(p);
+        }
+        lines.push_back(std::move(line));
+    };
+    const long first_lat = (long)std::ceil(box.south / step), last_lat = (long)std::floor(box.north / step);
+    for (long k = first_lat, n = 0; k <= last_lat && n < MOST_LINES; k++, n++) follow(true, k * step);
+    const long first_lon = (long)std::ceil(box.west / step), last_lon = (long)std::floor(box.east / step);
+    for (long k = first_lon, n = 0; k <= last_lon && n < MOST_LINES; k++, n++) follow(false, k * step);
+    return lines;
+}
+
+void draw_graticule(const View& view, const CellGrid& grid, vtscreen::Picture& picture, LayerBlend& blend, bool lines) {
     const int cols = grid.cols(), rows = grid.rows();
 
-    // degrees of longitude in one column at the centre. From the ground distance, not from two points on the screen,
-    // so that it does not change when the map is turned.
-    const double lon_per_col = view.km_per_col() / (KM_PER_DEGREE * std::cos(view.centre().lat * PI / 180.0));
-    const double step = nice_step(MIN_CELLS_BETWEEN_LINES * lon_per_col);
+    const double step = graticule_step(view);
     const int decimals = std::max(0, -(int)std::floor(std::log10(step) + 1e-9));
 
+    std::vector<long> labelled_lat, labelled_lon;         // which lines have their label already
     for (int r = 0; r < rows; r++) {
         for (int c = 0; c < cols; c++) {
             const GeoBox cell = grid.box(c, r);
@@ -52,15 +85,24 @@ void draw_graticule(const View& view, const CellGrid& grid, vtscreen::Picture& p
             const bool lon_line = line_between(cell.west, cell.east, step);
             if (!lat_line && !lon_line) continue;
 
-            blend.add(r, c, Layer::Grid, lat_line && lon_line ? CROSSING_BRIGHTNESS : LINE_BRIGHTNESS, 90, 135, 175);
+            if (lines) blend.add(r, c, Layer::Grid, lat_line && lon_line ? CROSSING_BRIGHTNESS : LINE_BRIGHTNESS, 90, 135, 175);
 
-            // labels: latitudes down the left edge, longitudes along the bottom
-            if (lat_line && c == 0)
-                picture.text(r, 0, degrees_text(std::floor(cell.north / step) * step, 'N', 'S', decimals),
-                             110, 160, 205);
-            if (lon_line && r == rows - 1)
-                picture.text(r, c + 1, degrees_text(std::floor(cell.east / step) * step, 'E', 'W', decimals),
-                             110, 160, 205);
+            // labels: latitudes down the left edge, longitudes along the bottom. A line that is slanted (the map turned) passes
+            // through several cells of the edge, and is labelled once, at the first.
+            if (lat_line && c == 0) {
+                const long index = (long)std::floor(cell.north / step);
+                if (std::find(labelled_lat.begin(), labelled_lat.end(), index) == labelled_lat.end()) {
+                    labelled_lat.push_back(index);
+                    picture.text(r, 0, degrees_text(index * step, 'N', 'S', decimals), 110, 160, 205);
+                }
+            }
+            if (lon_line && r == rows - 1) {
+                const long index = (long)std::floor(cell.east / step);
+                if (std::find(labelled_lon.begin(), labelled_lon.end(), index) == labelled_lon.end()) {
+                    labelled_lon.push_back(index);
+                    picture.text(r, c + 1, degrees_text(index * step, 'E', 'W', decimals), 110, 160, 205);
+                }
+            }
         }
     }
 }

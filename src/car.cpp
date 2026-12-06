@@ -58,8 +58,8 @@ bool follow_car(bool following, const Car& car, View& view) {
     return true;
 }
 
-void draw_car(const View& view, const Car& car, vtscreen::Picture& picture) {
-    if (!car.visible()) return;
+void draw_car(const View& view, const Car& car, vtscreen::Picture& picture, bool as_letter) {
+    if (!car.visible() || !as_letter) return;
     double col, row;
     view.to_cell(car.position(), col, row);
     if (col < 0 || row < 0 || col >= view.cols() || row >= view.rows()) return;

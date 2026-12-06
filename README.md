@@ -96,7 +96,7 @@ it: the notes card on screen says what was wrong and what was used instead (see 
 | setting | meaning |
 |---|---|
 | `location` | `lat`, `lon`: where the map starts when there is no remembered view, in degrees (north and east positive; the latitude is limited to 80 either way). A `name` may be there too; it is not shown |
-| `zoom_km` | the ground distance across the screen at that first start, 2 to 6000 km |
+| `zoom_km` | the ground distance across the screen at that first start, 2 to 6000 (kilometres: this file and the saved places keep kilometres; the screen shows miles) |
 | `cell_aspect` | how many times taller than wide a terminal cell is, 1 to 3 (2.0 suits most) |
 | `refresh_minutes` | how often to ask for new radar, never less than 5: the radar updates about that often and the data comes from a free service |
 | `user_agent_contact` | optional, how a data service can reach you; sent in the User-Agent |
@@ -140,20 +140,20 @@ checksum) and refuses anything odd with a reason, since the pictures come off th
 
 | key | does |
 |---|---|
-| `+` or `=` | zoom in (each press shows 80 % of the distance; the closest is 2 km across) |
-| `-` or `_` | zoom out (the widest is 6000 km) |
+| `+` or `=` | zoom in (each press shows 80 % of the distance; the closest is about 1 mile across) |
+| `-` or `_` | zoom out (the widest is about 3700 miles) |
 | `w` `a` `s` `d`, or the arrow keys | move the view up (north), left, down, right, by a tenth of the screen; hold a key to keep moving |
 | `/` or `l` | go to a place: type part of a city's or a saved place's name, or a latitude and longitude; Up and Down choose, Enter goes there and Escape gives up (see "Going to a place") |
 | `m` | save a place of your own (see "Your own places") |
 | `f` | follow the car: the map stays centred on it (needs the GPS, see "The GPS"). Any move of your own, the move keys or going to a place, stops following; `f` again starts it and the map jumps back to the car. Zooming keeps following. It starts off, and is not remembered between runs |
 | `h` | heading up: turn the map so the way the car is going is up the screen, like a car's navigation screen. It turns only while the map follows the car (`f`) and the car is moving; when you slow down or stop, it turns back to north up by itself, and again when you move off. North up is the default, and `h` is not remembered between runs |
-| `g` | show or hide a grid of latitude and longitude lines |
+| `g` | show or hide a grid of latitude and longitude lines (with the pen on, thin dim dashed lines under the map; otherwise tinted cells; the numbers are letters either way) |
 | `n` | show or hide the city names |
 | `k` | show or hide the rain card, the key to the rain (a strip from light to heavy, in the lower right) |
 | `p` | draw the map's lines (coast, borders, rivers, roads) with the pen, or as letters (see "The pen map"); only where the terminal can show the pen's lines |
 | `q` | quit |
 
-Any key press also brings the keys card back for 30 seconds (see "The cards").
+Any key press also brings the keys card back for 5 seconds (see "The cards").
 
 Moving or zooming out onto an area the radar picture does not cover makes the program ask for a new
 one, but only after you have stayed there for a second, so holding a key does not send a request
@@ -168,15 +168,16 @@ reads over the map. Without colour the frames and the text are still there.
 
 | card | where | shows |
 |---|---|---|
-| view | top right, always | titled "vtweather"; the centre of the map, how far across it is and how far each column is ("572 km across, 4.93 km per column"), how the radar is doing (the scan time, how old, or why an update failed), and which way is up ("north up", or where north is when the map is turned) |
-| notes | under the view card | warnings from starting up, in amber (a settings file that was not found, a missing base map): until your first key press |
-| keys | under that | the keys, one to a row: at the start, and for 30 seconds after any key press, so it is there while you are zooming and moving and goes away when you are not; not while the go-to prompt or the card for a place is open |
+| view | bottom right, always | titled "vtweather"; the centre of the map; how the radar is doing, on two lines (the scan time, then how old it is, or why an update failed); and which way is up ("north up", or where north is when the map is turned) |
+| notes | top right, under the driving card (or first, with no GPS) | warnings from starting up, in amber (a settings file that was not found, a missing base map): until your first key press |
+| keys | under that | the keys, one to a row: at the start, and for 5 seconds after any key press, so it is there while you are zooming and moving and goes away when you are not; not while the go-to prompt or the card for a place is open |
+| scale | bottom, in the middle | a bar and its length in miles ("├──────────┤ 50 mi"): a round number of miles (1, 2 or 5 times a power of ten) that fits in a quarter of the width, centred (or moved left just enough to stay clear of the view card); with the pen a drawn line with a tick at each end, exactly as long as the miles; one row above the last (the grid's numbers use the last), and not a card |
 | save place / change place | top left, after `m` or Tab on a saved place | the name, latitude and longitude being typed (see "Your own places") |
-| driving | bottom left, when there is a GPS file | (titled "driving, following" while the map follows the car) what the GPS says, in miles per hour and feet: the position, the speed (and the heading while moving), the height and the satellites; amber for "no fix yet", "lost, nothing for 13 s" and "unreadable" |
-| rain | bottom right | the key to the rain: with the pen's lines, the fill of each band (dots, lines, slanting lines, both ways) in its colour, and in colour a strip of the background colours, faint to severe; otherwise a strip from light to heavy rain in the same letters and colours as the map (`k` shows and hides it); only when a radar picture is on screen and the screen is at least 70 x 16 |
+| driving | top right, first in the stack, when there is a GPS file | (titled "driving, following" while the map follows the car) what the GPS says, in miles per hour and feet: the position, the speed (and the heading while moving), the height and the satellites; amber for "no fix yet", "lost, nothing for 13 s" and "unreadable" |
+| rain | top left | the key to the rain: with the pen's lines, the fill of each band (dots, lines, slanting lines, both ways) in its colour, and in colour a strip of the background colours, faint to severe; otherwise a strip from light to heavy rain in the same letters and colours as the map (`k` shows and hides it); only when a radar picture is on screen and the screen is at least 70 x 16 |
 
 Long lines wrap (a card is at most 44 characters of text wide). A card that does not fit under the
-ones above it is left out, the notes before the keys, and the stack stops short of the rain card.
+ones above it is left out, the notes before the keys, and the stack stops short of the view card.
 Cards are plain data (`Card`: a title, lines, and an optional strip of colour cells), drawn by
 `draw_card` in `src/card.cpp`; what goes on each one and how they are stacked is in `src/cards.cpp`.
 
@@ -208,7 +209,7 @@ computer's): the states are
 | no fix | the GPS is working but has no position yet |
 | fix | a good position, fresh |
 
-What it says is on the driving card (bottom left, see "The cards"), and the car is on the map (next section).
+What it says is on the driving card (top right, see "The cards"), and the car is on the map (next section).
 Following the car with the map, and a heading-up map, come next. The reader is Linux only for now (the file's
 time comes from `stat()`).
 
@@ -218,8 +219,9 @@ A GPS is not steady when it stands still: the position wanders by tens of metres
 is noise. So the car has two looks, decided by its speed (`moving_mph` in the settings, 5 by default):
 
 - at that speed and above it is moving: a white arrow (`↑ ↗ → ↘ ↓ ↙ ← ↖`, in eight steps) shows the direction of
-  travel at the car's live position;
-- below it, a plain white `+` is drawn, and the position is held where it was when the car was last moving, so a
+  travel at the car's live position. With the pen (the map's lines drawn as lines, `p`) it is a drawn arrow
+  instead, over the map's lines, with its middle exactly on the car and pointing exactly the way it is going;
+- below it, a plain white `+` is drawn (a round white dot with the pen), and the position is held where it was when the car was last moving, so a
   car stopped at a light stays put (and a map that follows the car will not crawl about). It moves again when the
   car does.
 
@@ -274,7 +276,7 @@ you are typing, with its latitude and longitude, because several places can shar
 first (marked `*`, in the order of the alphabet), then cities (those that start with what you typed first, the
 biggest first). With nothing typed yet, your own places are listed. Up and Down choose one, Enter moves the view
 there and Escape closes the prompt. A saved place comes back at the zoom it was saved at; a city keeps your zoom,
-or zooms in to 150 km across if you were further out than 400 km. While the prompt is open a `q` is a letter like
+or zooms in to about 93 miles across if you were further out than about 250 miles. While the prompt is open a `q` is a letter like
 any other, so the program does not quit. The city names come from the base map's own list of about 2300, so this
 works offline and asks nobody anything. Arrow, Delete and Tab keys work through the escape sequences a Linux
 terminal sends; they are not read on Windows yet.
@@ -337,8 +339,8 @@ ground.
 
 Roads are the major highways (Interstates and the like, brighter amber) and the other highways
 (darker amber) of North America, from Natural Earth's 10 m roads. They are shown only when you are
-close enough for them to matter: major highways below 1000 km across the screen and the other
-highways below 250 km. There are no local streets.
+close enough for them to matter: major highways below 620 miles (1000 km) across the screen and the other
+highways below 155 miles (250 km). There are no local streets.
 
 City names (`n` hides them) are a dot and the name beside it, as text so they are always readable,
 white for big cities and grey for small ones. A view of thousands of kilometres shows only the
@@ -361,9 +363,16 @@ highways and other roads) are drawn as thin lines with [vtpen](https://github.co
 of as letters, which makes it look like a map. They are described as one vtpen `Drawing` the size of the map in pixels and given to
 vtscreen (`Picture::place_drawing`), whose Display draws it as **ReGIS** lines (DEC's vector graphics: small, quick; xterm built
 with ReGIS and run as a VT340, `xterm -ti 340`) or, on a terminal that does Sixel only, as pixels. Water stays a navy fill in the letter cells, and the
-letters stay for the city names, the cards and the car (the rain becomes contour lines, see "The rain as contour lines" below); the lines go over them. `p` switches between the pen's lines and the letters
+letters stay for the city names, the cards, the grid's numbers and the scale's label (the rain becomes contour lines, see "The rain as contour lines" below); the lines go over them. `p` switches between the pen's lines and the letters
 (`--no-pen` starts with the letters and does not ask the terminal what it can do). With `--no-color`, for a monochrome screen, the lines are all white
 (the letters lose their colour codes, as everywhere in the program).
+
+Three more things are drawn with the pen when it is on. The grid (`g`) is drawn first of all, under everything, as dim dashed lines: the pen has no
+dashed line, so each grid line is cut into 8 pixel dashes with 8 pixel gaps and each dash is added as its own line (`dash_line` in
+`src/pen_map.cpp`; a dash setting in vtpen would be the cleaner way, and is noted in its code). The car is a drawing of its own on top
+(`src/car_pen.cpp`: an arrow turned to the exact heading, or a dot), and so is the scale's bar (`src/scale.cpp`), so a moving car does not make the map's
+lines again. Those two are plain `Drawing`s with the points turned in vtweather: vtpen's turnable sprites (`Symbol` and `Scene`) draw only
+onto a pixel canvas, so they do not reach ReGIS. The grid's numbers are letters either way, one to a line, even when the map is turned.
 
 The terminal is asked once at start-up (vtpen's probe, about a second at most). ReGIS is used only if the terminal's ReGIS screen
 covers the whole map: it starts at the top left of the window and is never stretched, and xterm limits it to its `maxGraphicSize`
@@ -374,7 +383,7 @@ no lines: a picture there could make the terminal scroll.
 
 Lines never run through text: every cell that has a letter of the program's own in it (a card, a name, the go-to prompt, the car) is
 kept clear, and a line is cut where it would cross one. A line along the edge of what a level of the map file covers (where the file was cut) is
-not drawn as a coast. Which lines show follows the zoom, as for the letters (roads below 250 km across, highways below 1000), and the
+not drawn as a coast. Which lines show follows the zoom, as for the letters (roads below 155 miles (250 km) across, highways below 620 miles (1000 km)), and the
 level of detail too. The lines are made again only when the view, the size of the window or those cells change, and at most ten
 times a second, so a map that is moving is not sent faster than that. A letter written into a cell takes that cell's pixels with it, so
 vtscreen writes again the letters where the old lines were when the lines change, then draws the new ones in one piece. Scrolling the
@@ -403,7 +412,7 @@ through green, yellow, orange and red to magenta, the scale the letters use; ech
 off the edge of the screen is a loop that goes round outside it (the lattice has a ring of nothing round it), which is what gives it an inside to
 fill; the screen cuts it. A small strong core (one radar pixel) is never smoothed away:
 for the moderate, heavy and severe bands the lattice takes the strongest pixel it touches, and a core too small for a line is drawn as a small circle.
-The lines and fills keep out of cells with text, like the map's lines, and the key to the rain (bottom right) shows each band's fill. The limits are one table,
+The lines and fills keep out of cells with text, like the map's lines, and the key to the rain (top left) shows each band's fill. The limits are one table,
 `RAIN_BAND_MIN_DBZ` in `src/rain_contours.h`, and the fills and their spacing are in `src/rain_style.cpp` and `fill_sizes` in `src/rain_pen.cpp`; what counts as a speck
 is in the same header as the limits. The
 contour lines are made again at once when a new radar picture comes in, and otherwise when the view, size or text cells change (at most ten times a second).
@@ -437,8 +446,8 @@ With the pen's lines on, the rain is contour lines with pattern fills (see "The 
 which is what a terminal without the pen's lines shows, and what `p` switches to. The program draws the area in `settings.json` (the sample is Wichita, Kansas). To look at weather
 elsewhere, change `location` and `zoom_km` there. Stronger rain is brighter (so it also reads with
 `--no-color`); in colour it follows the weather scale: pale blue, green, yellow,
-orange, red, magenta. The last line of the view card (top right) says how the radar is doing. Normally it gives the time of the radar's
-own scan ("radar: scan 05:18 (11:18Z), 1 min old": local time, then UTC), and marks the picture
+orange, red, magenta. The radar lines of the view card (bottom right) say how the radar is doing. Normally it gives the time of the radar's
+own scan ("radar: scan 05:18 (11:18Z)", local time then UTC, with "1 min old" on the line under it), and marks the picture
 "(old)" when it is older than the refresh time; otherwise it says it is asking, or why an update failed
 and when it will try again.
 
@@ -500,7 +509,7 @@ clock), the fetcher (pacing, backoff, the hourly limit, timeouts, size limit, ca
 PNG reader, the colour scale, the worker thread, the picture cache, what is kept on disk, the keys, typed coordinates, your saved places and the base map (its file format, the
 ring simplifier, filling land and water into cells, and known places on the real file), and the pen map (cutting lines to the screen and around text,
 checked against a plain sampling of random lines and masks; the drawing from made-up shapes and from the real file; which lines at which zoom; how often it is made;
-what the terminal's answers lead to), and the rain's contour lines (following a level through a lattice, checked on every cell shape and on random fields; sampling, rounding and dashing; the pen drawing, keep-out cells, tints and the key; and the real Seattle picture). The GPS reader has tests too (the file's layout, with files made by rasfled2's real writer; damaged, cut-off and odd files; and every state, with a made-up clock and files whose times are set by hand). So do the car (when it counts as moving, holding the position, the arrow and where it is drawn) and the pretend GPS (its drive, the drift, the tunnel, and its file read back by the real reader). The cards have tests too: the frame and its size, wrapping, each corner, stacking, what each card says, the rain card's strip, and when the keys and notes cards come and go. The fetch tests talk to a small server on your own machine; nothing goes to the
+what the terminal's answers lead to), and the rain's contour lines (following a level through a lattice, checked on every cell shape and on random fields; sampling, rounding and dashing; the pen drawing, keep-out cells, tints and the key; and the real Seattle picture). The GPS reader has tests too (the file's layout, with files made by rasfled2's real writer; damaged, cut-off and odd files; and every state, with a made-up clock and files whose times are set by hand). So do the car (when it counts as moving, holding the position, the arrow and where it is drawn) and the pretend GPS (its drive, the drift, the tunnel, and its file read back by the real reader). The scale has tests (a round number of miles, its label, the letters and the drawn bar, where it goes). The grid has tests too (its lines and dashes, one number to a line on a turned map). The cards have tests too: the frame and its size, wrapping, each corner, stacking, what each card says, the rain card's strip, and when the keys and notes cards come and go. The fetch tests talk to a small server on your own machine; nothing goes to the
 internet.
 
 `tests/data/` holds the PNG test pictures, made by `tests/make_png_fixtures.py` (it needs Pillow,

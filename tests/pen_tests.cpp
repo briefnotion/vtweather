@@ -10,6 +10,7 @@
 #include "check.h"
 
 #include "../src/basemap.h"
+#include "../src/draw_grid.h"
 #include "../src/draw_ground.h"
 #include "../src/ground_map.h"
 #include "../src/input.h"
@@ -368,6 +369,62 @@ int main() {
         // a mask of the wrong size is as if nothing were blocked
         const vtpen::Canvas wrong_mask = render(*make_pen_map(map, view, cw, ch, Blocked(7, 1)), 100 * cw, 40 * ch);
         CHECK(count_colour(wrong_mask, coast) == count_colour(fine_canvas, coast));
+
+        // the grid: lines of latitude and longitude, dim, under everything; none unless asked for
+        {
+            const std::vector<std::vector<CellPoint>> lines = graticule_lines(view);
+            int level = 0, upright = 0;
+            for (const std::vector<CellPoint>& line : lines) {
+                CHECK(line.size() > 2);
+                double row_spread = 0, col_spread = 0;
+                for (const CellPoint& p : line) {
+                    row_spread = std::max(row_spread, std::fabs(p.row - line[0].row));
+                    col_spread = std::max(col_spread, std::fabs(p.col - line[0].col));
+                }
+                if (row_spread < 1e-6) level++;                                        // north up: a line of latitude runs straight across
+                if (col_spread < 1e-6) upright++;                                      // and one of longitude straight up
+            }
+            CHECK(level >= 1 && upright >= 1 && (int)lines.size() == level + upright);
+            // dashes: 8 pixels of line, 8 of gap, along a line of 100 cells of 8 pixels
+            {
+                const std::vector<CellPoint> straight{{0, 5}, {100, 5}};
+                const auto dashes = dash_line(straight, 8, 16, 8, 8);
+                CHECK(dashes.size() == 50);                                            // 800 pixels: a dash and a gap are 16
+                CHECK(dashes[0].size() == 2 && dashes[0][0].col == 0 && std::fabs(dashes[0][1].col - 1.0) < 1e-9);
+                CHECK(std::fabs(dashes[1][0].col - 2.0) < 1e-9 && std::fabs(dashes[1][1].col - 3.0) < 1e-9);
+                // a bend in the middle of a dash keeps the dash going round it; the length is kept along the bend
+                const auto bent = dash_line({{0, 0}, {0.5, 0}, {0.5, 0.25}}, 8, 16, 8, 8);     // 4 px across then 4 px down: one dash of 8
+                CHECK(bent.size() == 1 && bent[0].size() == 3);
+                // the gap carries over a corner too
+                const auto after = dash_line({{0, 0}, {1.5, 0}, {1.5, 1}}, 8, 16, 8, 8);       // 12 px across, then 16 down: dash 0-8, gap 8-16 (4 px across, 4 down), dash 16-24 starting a quarter of a row down
+                CHECK(after.size() == 2 && std::fabs(after[1][0].col - 1.5) < 1e-9 && std::fabs(after[1][0].row - 0.25) < 1e-9);
+                CHECK(dash_line(straight, 0, 16, 8, 8).empty() && dash_line(straight, 8, 16, 0, 8).empty());
+                const auto broken = dash_line({{0, 0}, {1, 0}, {NAN, NAN}, {3, 0}, {4, 0}}, 8, 16, 100, 8);   // a missing point ends the dash
+                CHECK(broken.size() == 2);
+            }
+            const vtpen::Rgb grid_colour{55, 85, 115};
+            const vtpen::Canvas plain = render(*make_pen_map(BaseMap(), view, cw, ch, none), 100 * cw, 40 * ch);
+            const vtpen::Canvas gridded = render(*make_pen_map(BaseMap(), view, cw, ch, none, false, nullptr, true), 100 * cw, 40 * ch);
+            CHECK(count_ink(plain) == 0);
+            CHECK(count_colour(gridded, grid_colour) > 300);
+            const vtpen::Canvas white_grid = render(*make_pen_map(BaseMap(), view, cw, ch, none, true, nullptr, true), 100 * cw, 40 * ch);
+            CHECK(count_colour(white_grid, {255, 255, 255}) > 300 && count_colour(white_grid, grid_colour) == 0);
+            // the map's lines are on top of it, and text cells are kept clear of it
+            const vtpen::Canvas both = render(*make_pen_map(map, view, cw, ch, none, false, nullptr, true), 100 * cw, 40 * ch);
+            CHECK(count_colour(both, coast) > 300 && count_colour(both, grid_colour) > 300);
+            Blocked all_text(100 * 40, 1);
+            CHECK(count_ink(render(*make_pen_map(BaseMap(), view, cw, ch, all_text, false, nullptr, true), 100 * cw, 40 * ch)) == 0);
+            // the pen map is made again when the grid is switched
+            vtscreen::Picture picture;
+            picture.init(39, 100);
+            PenMap pen(map);
+            pen.update(view, picture, cw, ch, 0, true, false, nullptr, 0, false);
+            const int before = pen.made();
+            pen.update(view, picture, cw, ch, 10, true, false, nullptr, 0, true);
+            CHECK(pen.made() == before + 1);
+            pen.update(view, picture, cw, ch, 20, true, false, nullptr, 0, true);
+            CHECK(pen.made() == before + 1);                                           // and not again while nothing changes
+        }
     }
 
     // ---- lines: each kind in its own colour, and which are there at which zoom ----

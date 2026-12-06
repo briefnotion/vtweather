@@ -24,10 +24,12 @@
 #include "draw_ground.h"
 #include "pen_map.h"
 #include "pen_support.h"
+#include "scale.h"
 #include "rain_pen.h"
 #include "draw_places.h"
 #include "draw_radar.h"
 #include "car.h"
+#include "car_pen.h"
 #include "gps_feed.h"
 #include "ground_map.h"
 #include "input.h"
@@ -86,6 +88,8 @@ int main(int argc, char** argv) {
     vtw::GroundMap ground(basemap);
     vtw::PlaceLabels places(basemap);
     vtw::PenMap pen_map(basemap);
+    vtw::CarPen car_pen;                         // the car as a drawing (an arrow, or a dot), when the pen is on
+    vtw::ScalePen scale_pen;                     // and the scale's bar
     vtw::UiState ui;
     vtw::KeyReader reader;
     vtw::CardsState cards;                   // when the keys card and the notes card are shown
@@ -194,7 +198,7 @@ int main(int argc, char** argv) {
         // the lines of the map: with the pen where the terminal can show it (and it covers the map), else letters
         const bool pen_on = ui.pen && vtw::pen_covers(pen_support, view.cols(), view.rows());
         vtw::draw_ground(ground, picture, blend, !pen_on);
-        if (ui.graticule) vtw::draw_graticule(view, grid, picture, blend);
+        if (ui.graticule) vtw::draw_graticule(view, grid, picture, blend, !pen_on);       // with the pen only the numbers are letters; the lines are drawn below
         // the rain: letters, or with the pen contour lines (and in colour a dim tint under them)
         if (pen_on) {
             if (options.color) vtw::draw_rain_tints(grid, radar.frame(), picture);
@@ -206,14 +210,18 @@ int main(int argc, char** argv) {
             places.update(view);
             vtw::draw_places(places, picture, &own);
         }
-        vtw::draw_car(view, car, picture);
+        const int scale_limit = vtw::view_card_left(picture, view, settings, radar.status(t), ui.heading_up);     // the scale is centred, but stays clear of the view card
+        vtw::draw_scale(view, picture, !pen_on, pen_support.cell_w, scale_limit);        // the bar is letters, or with the pen drawn below
+        vtw::draw_car(view, car, picture, !pen_on);       // with the pen the car is a drawing (below), not a letter
         const vtw::Card driving = vtw::driving_card(gps.state(), gps.fix(), gps.problem(), gps.age(unix_now), car, ui.follow);
         vtw::draw_cards(picture, view, settings, notes, radar.status(t), cards.help_visible(t, typing),
                         cards.notes_visible(notes), ui.legend && radar.has_frame() && !typing,
                         typing ? nullptr : &driving, ui.heading_up, pen_on ? (options.color ? 1 : 2) : 0);
         vtw::draw_prompt(ui.prompt, basemap, picture, &my_places.all());
         if (ui.form.active) vtw::draw_card(picture, vtw::place_form_card(ui.form), vtw::Corner::TopLeft, 0);
-        pen_map.update(view, picture, pen_support.cell_w, pen_support.cell_h, t, pen_on, !options.color, &radar.frame(), radar.revision());       // after all the text is on the picture
+        pen_map.update(view, picture, pen_support.cell_w, pen_support.cell_h, t, pen_on, !options.color, &radar.frame(), radar.revision(), ui.graticule);       // after all the text is on the picture
+        if (pen_on) scale_pen.update(view, picture, pen_support.cell_w, pen_support.cell_h, !options.color, scale_limit);
+        if (pen_on) car_pen.update(view, car, picture, pen_support.cell_w, pen_support.cell_h);      // after the map's drawing, so it is on top
         // show, then wait for the next frame
         display.show(picture, t);
         display.end_frame();

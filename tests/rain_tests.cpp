@@ -800,24 +800,23 @@ int main() {
         {
             vtscreen::Picture p;
             p.init(29, 100);
-            CHECK(draw_card(p, colour, Corner::BottomRight, 0));
+            CHECK(draw_card(p, colour, Corner::BottomRight, 0));            // (any corner will do for the strip)
             const int row = p.rows - 2, left = 100 - CARD_MARGIN - card_size(colour, 100).cols + 2;
             for (int i = 0; i < PEN_TINT_STRIP; i++) {
                 const vtscreen::PicCell& c = p.cell[(size_t)row * p.cols + left + i];
                 CHECK(!c.text && c.lum == 0 && c.alt_lum == 1 && c.alt_r == colour.strip[(size_t)i].colour.r && c.alt_g == colour.strip[(size_t)i].colour.g);
             }
         }
-        // drawn in the bottom right corner, and the stack at the top keeps clear of it
+        // drawn in the top left corner
         const View view = make_view(100, 30, 40, -100, 300);
         Settings settings;
         for (int mode : {1, 2}) {
             vtscreen::Picture p;
             p.init(30, 100);
             draw_cards(p, view, settings, "", "", true, true, true, nullptr, false, mode);
-            const int bottom = p.rows - 1;
             bool legend_text = false;
-            for (int r = bottom - PEN_LEGEND_ROWS + 1; r <= bottom; r++)
-                for (int c = 60; c < 100; c++) legend_text |= p.cell[(size_t)r * p.cols + c].text;
+            for (int r = 0; r < PEN_LEGEND_ROWS; r++)
+                for (int c = 0; c < 40; c++) legend_text |= p.cell[(size_t)r * p.cols + c].text;
             CHECK(legend_text);
         }
         // the letters' key is as it was when the pen is not drawing the rain

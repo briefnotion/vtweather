@@ -64,7 +64,8 @@ const char* compass_name(double heading_deg);
 bool follow_car(bool following, const Car& car, View& view);
 
 // Draw the car where it is: an arrow while moving, a + when slow or stopped. Nothing if there is no
-// fix or the car is off the screen.
-void draw_car(const View& view, const Car& car, vtscreen::Picture& picture);
+// fix or the car is off the screen. With as_letter false nothing is drawn here: the car is drawn another way
+// (car_pen.h), for when the map's lines are drawn with the pen.
+void draw_car(const View& view, const Car& car, vtscreen::Picture& picture, bool as_letter = true);
 
 }  // namespace vtw
