@@ -321,6 +321,33 @@ int main() {
         }
     }
 
+    // ---- the kept grid lines are the same as the ones worked out each time
+    {
+        GraticuleCache kept;
+        for (double heading : {0.0, 37.0, 200.0}) {
+            View v;
+            v.set_cell_aspect(2.0);
+            v.set_size(100, 30);
+            v.set_centre({37.69, -97.34});
+            v.set_zoom_km(80);
+            v.set_heading(heading);
+            const CellGrid grid(v);
+            for (bool lines : {true, false}) {
+                vtscreen::Picture fresh, again;
+                fresh.init(29, 100); again.init(29, 100);
+                LayerBlend fresh_blend(fresh), again_blend(again);
+                draw_graticule(v, grid, fresh, fresh_blend, lines);
+                kept.draw(v, grid, again, again_blend, lines);
+                CHECK(fresh.cell == again.cell);
+                vtscreen::Picture third;                                             // and once more from what was kept
+                third.init(29, 100);
+                LayerBlend third_blend(third);
+                kept.draw(v, grid, third, third_blend, lines);
+                CHECK(fresh.cell == third.cell);
+            }
+        }
+    }
+
     if (failures == 0) std::printf("all orientation tests passed\n");
     return failures == 0 ? 0 : 1;
 }

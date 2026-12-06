@@ -72,39 +72,51 @@ std::vector<std::vector<CellPoint>> graticule_lines(const View& view) {
 }
 
 void draw_graticule(const View& view, const CellGrid& grid, vtscreen::Picture& picture, LayerBlend& blend, bool lines) {
-    const int cols = grid.cols(), rows = grid.rows();
+    GraticuleCache cache;
+    cache.draw(view, grid, picture, blend, lines);
+}
 
-    const double step = graticule_step(view);
-    const int decimals = std::max(0, -(int)std::floor(std::log10(step) + 1e-9));
+void GraticuleCache::draw(const View& view, const CellGrid& grid, vtscreen::Picture& picture, LayerBlend& blend, bool lines) {
+    if (!have_ || grid_id_ != grid.id()) {
+        have_ = true;
+        grid_id_ = grid.id();
+        cells_.clear();
+        labels_.clear();
+        const int cols = grid.cols(), rows = grid.rows();
+        const double step = graticule_step(view);
+        const int decimals = std::max(0, -(int)std::floor(std::log10(step) + 1e-9));
+        std::vector<long> labelled_lat, labelled_lon;         // which lines have their label already
+        for (int r = 0; r < rows; r++) {
+            for (int c = 0; c < cols; c++) {
+                const GeoBox cell = grid.box(c, r);
+                const bool lat_line = line_between(cell.south, cell.north, step);
+                const bool lon_line = line_between(cell.west, cell.east, step);
+                if (!lat_line && !lon_line) continue;
+                cells_.push_back({r, c, lat_line && lon_line});
 
-    std::vector<long> labelled_lat, labelled_lon;         // which lines have their label already
-    for (int r = 0; r < rows; r++) {
-        for (int c = 0; c < cols; c++) {
-            const GeoBox cell = grid.box(c, r);
-            const bool lat_line = line_between(cell.south, cell.north, step);
-            const bool lon_line = line_between(cell.west, cell.east, step);
-            if (!lat_line && !lon_line) continue;
-
-            if (lines) blend.add(r, c, Layer::Grid, lat_line && lon_line ? CROSSING_BRIGHTNESS : LINE_BRIGHTNESS, 90, 135, 175);
-
-            // labels: latitudes down the left edge, longitudes along the bottom. A line that is slanted (the map turned) passes
-            // through several cells of the edge, and is labelled once, at the first.
-            if (lat_line && c == 0) {
-                const long index = (long)std::floor(cell.north / step);
-                if (std::find(labelled_lat.begin(), labelled_lat.end(), index) == labelled_lat.end()) {
-                    labelled_lat.push_back(index);
-                    picture.text(r, 0, degrees_text(index * step, 'N', 'S', decimals), 110, 160, 205);
+                // labels: latitudes down the left edge, longitudes along the bottom. A line that is slanted (the map turned) passes
+                // through several cells of the edge, and is labelled once, at the first.
+                if (lat_line && c == 0) {
+                    const long index = (long)std::floor(cell.north / step);
+                    if (std::find(labelled_lat.begin(), labelled_lat.end(), index) == labelled_lat.end()) {
+                        labelled_lat.push_back(index);
+                        labels_.push_back({r, 0, degrees_text(index * step, 'N', 'S', decimals)});
+                    }
                 }
-            }
-            if (lon_line && r == rows - 1) {
-                const long index = (long)std::floor(cell.east / step);
-                if (std::find(labelled_lon.begin(), labelled_lon.end(), index) == labelled_lon.end()) {
-                    labelled_lon.push_back(index);
-                    picture.text(r, c + 1, degrees_text(index * step, 'E', 'W', decimals), 110, 160, 205);
+                if (lon_line && r == rows - 1) {
+                    const long index = (long)std::floor(cell.east / step);
+                    if (std::find(labelled_lon.begin(), labelled_lon.end(), index) == labelled_lon.end()) {
+                        labelled_lon.push_back(index);
+                        labels_.push_back({r, c + 1, degrees_text(index * step, 'E', 'W', decimals)});
+                    }
                 }
             }
         }
     }
+    if (lines)
+        for (const Cell& cell : cells_)
+            blend.add(cell.row, cell.col, Layer::Grid, cell.crossing ? CROSSING_BRIGHTNESS : LINE_BRIGHTNESS, 90, 135, 175);
+    for (const Label& label : labels_) picture.text(label.row, label.col, label.text, 110, 160, 205);
 }
 
 // Retired: the + for the home place in the settings. Saved places (draw_places.h) took its place.

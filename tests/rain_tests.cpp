@@ -1391,6 +1391,36 @@ int main() {
         }
     }
 
+    // ---- the kept tints are the same as the ones worked out each time, and are worked out again for another grid or picture ----
+    {
+        const View view = make_view(40, 15, 40, -100, 200);
+        const CellGrid grid(view);
+        const RadarFrame strong = make_frame(view.box(0.0), 200, 150, [](int x, int) { return x < 100 ? 20 : 55; });
+        const RadarFrame weak = make_frame(view.box(0.0), 200, 150, [](int, int) { return 10; });
+        RainTints kept;
+        auto drawn_fresh = [&](const CellGrid& g, const RadarFrame& f) {
+            vtscreen::Picture p;
+            p.init(14, 40);
+            draw_rain_tints(g, f, p);
+            return p.cell;
+        };
+        auto drawn_kept = [&](const CellGrid& g, const RadarFrame& f, uint64_t revision) {
+            vtscreen::Picture p;
+            p.init(14, 40);
+            kept.draw(g, f, revision, p);
+            return p.cell;
+        };
+        CHECK(drawn_kept(grid, strong, 1) == drawn_fresh(grid, strong));
+        CHECK(drawn_kept(grid, strong, 1) == drawn_fresh(grid, strong));                 // again, from what was kept
+        CHECK(drawn_kept(grid, weak, 2) == drawn_fresh(grid, weak));                     // another picture
+        CHECK(drawn_kept(grid, weak, 2) != drawn_fresh(grid, strong));
+        const View other = make_view(40, 15, 40.5, -100, 200);
+        const CellGrid moved(other);
+        CHECK(drawn_kept(moved, weak, 2) == drawn_fresh(moved, weak));                   // another grid
+        CHECK(drawn_kept(moved, RadarFrame(), 3) == drawn_fresh(moved, RadarFrame()));   // no picture: nothing
+        CHECK(grid.id() != moved.id() && grid.built_for(view) && !grid.built_for(other) && moved.built_for(other));
+    }
+
     // ---- tints stay in the map's rows ----
     {
         const View view = make_view(40, 15, 40, -100, 200);

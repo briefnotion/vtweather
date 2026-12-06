@@ -213,6 +213,17 @@ void draw_rain_lines(vtpen::Drawing& drawing, const RainContours& contours, int 
     }
 }
 
+namespace {
+
+// Put a cell's tint on it: the background, and the water's faint letters blanked so that they do not show on it.
+void apply_tint(vtscreen::PicCell& cell, int r, int g, int b) {
+    cell.alt_lum = 1.0;
+    cell.alt_r = r; cell.alt_g = g; cell.alt_b = b;
+    if (!cell.text && cell.lum <= 0.1) cell.lum = 0;
+}
+
+}  // namespace
+
 void draw_rain_tints(const CellGrid& grid, const RadarFrame& frame, vtscreen::Picture& picture) {
     if (frame.width <= 0) return;
     for (int row = 0; row < grid.rows() && row < picture.rows; row++)
@@ -220,10 +231,28 @@ void draw_rain_tints(const CellGrid& grid, const RadarFrame& frame, vtscreen::Pi
             const int dbz = frame.strongest_in(grid.box(col, row));
             if (dbz == 0) continue;                                       // any echo, also one too faint for a contour line
             const RainTint tint = rain_tint(dbz);
-            vtscreen::PicCell& cell = picture.at(row, col);
-            cell.alt_lum = 1.0;
-            cell.alt_r = tint.r; cell.alt_g = tint.g; cell.alt_b = tint.b;
-            if (!cell.text && cell.lum <= 0.1) cell.lum = 0;                      // the water's faint letters would show on the tint: blank
+            apply_tint(picture.at(row, col), tint.r, tint.g, tint.b);
+        }
+}
+
+void RainTints::draw(const CellGrid& grid, const RadarFrame& frame, uint64_t revision, vtscreen::Picture& picture) {
+    if (frame.width <= 0) { have_ = false; return; }
+    if (!have_ || grid_id_ != grid.id() || revision_ != revision) {
+        cols_ = grid.cols(); rows_ = grid.rows();
+        tints_.assign((size_t)cols_ * (size_t)rows_, Tint());
+        for (int row = 0; row < rows_; row++)
+            for (int col = 0; col < cols_; col++) {
+                const int dbz = frame.strongest_in(grid.box(col, row));
+                if (dbz == 0) continue;
+                const RainTint tint = rain_tint(dbz);
+                tints_[(size_t)row * cols_ + col] = Tint{true, (uint8_t)tint.r, (uint8_t)tint.g, (uint8_t)tint.b};
+            }
+        grid_id_ = grid.id(); revision_ = revision; have_ = true;
+    }
+    for (int row = 0; row < rows_ && row < picture.rows; row++)
+        for (int col = 0; col < cols_ && col < picture.cols; col++) {
+            const Tint& t = tints_[(size_t)row * cols_ + col];
+            if (t.on) apply_tint(picture.at(row, col), t.r, t.g, t.b);
         }
 }
 

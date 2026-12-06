@@ -102,6 +102,9 @@ int main(int argc, char** argv) {
     view.set_centre(settings.home);
     view.set_zoom_km(settings.zoom_km);
     view.set_size(cols, rows);                     // the map has the whole screen
+    vtw::CellGrid grid(view);                      // the earth under each cell, and what is worked out from it, are kept from frame to frame
+    vtw::GraticuleCache graticule;
+    vtw::RainTints rain_tints;
 
     // start where you were looking last time, if you want that and there is something remembered
     vtw::ViewState saved_view;
@@ -192,16 +195,16 @@ int main(int argc, char** argv) {
 
         // output
         picture.init(rows - 1, cols);                 // (the library adds one: rows rows in all)
-        const vtw::CellGrid grid(view);
+        if (!grid.built_for(view)) grid = vtw::CellGrid(view);        // kept while the view is the same, with what is worked out from it
         vtw::LayerBlend blend(picture);               // where layers overlap, the cell shows it
         ground.update(view);
         // the lines of the map: with the pen where the terminal can show it (and it covers the map), else letters
         const bool pen_on = ui.pen && vtw::pen_covers(pen_support, view.cols(), view.rows());
         vtw::draw_ground(ground, picture, blend, !pen_on);
-        if (ui.graticule) vtw::draw_graticule(view, grid, picture, blend, !pen_on);       // with the pen only the numbers are letters; the lines are drawn below
+        if (ui.graticule) graticule.draw(view, grid, picture, blend, !pen_on);       // with the pen only the numbers are letters; the lines are drawn below
         // the rain: letters, or with the pen contour lines (and in colour a dim tint under them)
         if (pen_on) {
-            if (options.color) vtw::draw_rain_tints(grid, radar.frame(), picture);
+            if (options.color) rain_tints.draw(grid, radar.frame(), radar.revision(), picture);
         } else {
             vtw::draw_radar(grid, radar.frame(), blend);
         }

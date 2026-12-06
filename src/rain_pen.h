@@ -11,6 +11,7 @@
 // Like the map's lines they are kept out of every cell that has text in it, and cut where they would cross one.
 #pragma once
 
+#include <cstdint>
 #include <utility>
 #include <vector>
 
@@ -59,5 +60,22 @@ void draw_rain_lines(vtpen::Drawing& drawing, const RainContours& contours, int 
 // Colour only: the background of each cell with rain in it is tinted by the strength of its strongest echo (rain_tint). Letters and colours
 // already on the cell stay. Not drawn without colour.
 void draw_rain_tints(const CellGrid& grid, const RadarFrame& frame, vtscreen::Picture& picture);
+
+// The same, kept from frame to frame: which cells have rain and the tint of each are worked out again only when the grid or the
+// radar picture is another one (revision changes with every new picture), not every frame.
+class RainTints {
+public:
+    void draw(const CellGrid& grid, const RadarFrame& frame, uint64_t revision, vtscreen::Picture& picture);
+
+private:
+    struct Tint {
+        bool on = false;
+        uint8_t r = 0, g = 0, b = 0;
+    };
+    bool have_ = false;
+    uint64_t grid_id_ = 0, revision_ = 0;
+    int cols_ = 0, rows_ = 0;
+    std::vector<Tint> tints_;
+};
 
 }  // namespace vtw
