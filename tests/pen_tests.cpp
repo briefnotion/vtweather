@@ -705,6 +705,36 @@ int main() {
         CHECK(!pen_covers(PenSupport(), 1, 1));
     }
 
+    // ---- following the window when it is resized ----
+    {
+        // not started (or the terminal never answered): nothing is held back, nothing changes
+        PenWatcher idle;
+        CHECK(!idle.active() && idle.feed("ab\x1b") == "ab\x1b" && !idle.changed() && idle.support(80, 24).kind == PenKind::None);
+        vtpen::Capabilities silent;
+        idle.start(silent);
+        CHECK(!idle.active());
+
+        // started from a ReGIS terminal whose window was 800 x 480: ReGIS covers 80 x 24 cells of 10 x 20
+        vtpen::Capabilities c;
+        c.answered = true; c.regis = true; c.sixel = true;
+        c.cell_w = 10; c.cell_h = 20; c.window_w = 800; c.window_h = 480; c.cols = 80; c.rows = 24;
+        PenWatcher w;
+        w.start(c);
+        CHECK(w.active() && !w.changed());
+        CHECK(w.support(80, 24).kind == PenKind::Regis && w.support(80, 24).surface_w == 800);
+        // the window is made smaller, the terminal's answer comes back among the keys: they are taken out, the support is worked out again
+        const std::string keys = w.feed("a\x1b[8;20;60t\x1b[4;400;600t\x1b[6;20;10tb");
+        CHECK(keys == "ab" && w.changed() && !w.changed());
+        PenSupport small = w.support(60, 20);
+        CHECK(small.kind == PenKind::Regis && small.surface_w == 600 && small.surface_h == 400 && pen_covers(small, 60, 20));
+        // and made bigger than the ReGIS screen can be (the default is 800 x 480): it is Sixel now, which has no size to cover
+        CHECK(w.feed("\x1b[8;50;200t\x1b[4;1000;2000t\x1b[6;20;10t") == "" && w.changed());
+        CHECK(w.support(200, 50).kind == PenKind::Sixel);
+        // and back to a window the ReGIS screen covers again
+        CHECK(w.feed("\x1b[8;24;80t\x1b[4;480;800t\x1b[6;20;10t") == "" && w.changed());
+        CHECK(w.support(80, 24).kind == PenKind::Regis && pen_covers(w.support(80, 24), 80, 24));
+    }
+
     // ---- the key ----
     {
         CHECK(command_for_key('p') == Command::TogglePen && command_for_key('P') == Command::TogglePen);

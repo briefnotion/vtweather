@@ -42,12 +42,14 @@ bool pen_covers(const PenSupport& support, int map_cols, int map_rows) {
     }
 }
 
-PenSupport detect_pen_support(int map_cols, int map_rows) {
+PenSupport detect_pen_support(int map_cols, int map_rows, vtpen::Capabilities* capabilities) {
 #ifdef VTW_CAN_PROBE
     if (!isatty(STDIN_FILENO) || !isatty(STDOUT_FILENO)) return PenSupport();
-    return pen_support_from(vtpen::probe_terminal(STDIN_FILENO, STDOUT_FILENO, 1000), map_cols, map_rows);
+    const vtpen::Capabilities found = vtpen::probe_terminal(STDIN_FILENO, STDOUT_FILENO, 1000);
+    if (capabilities) *capabilities = found;
+    return pen_support_from(found, map_cols, map_rows);
 #else
-    (void)map_cols; (void)map_rows;
+    (void)map_cols; (void)map_rows; (void)capabilities;
     return PenSupport();
 #endif
 }
@@ -61,6 +63,67 @@ void apply_pen_support(const PenSupport& support) {
 #else
     (void)support;
 #endif
+}
+
+void apply_pen_support(vtscreen::Display& display, const PenSupport& support) {
+    apply_pen_support(support);
+#ifdef VTSCREEN_VECTORS
+    display.enable_images(support.kind == PenKind::Sixel ? support.cell_w : 0, support.kind == PenKind::Sixel ? support.cell_h : 0);
+    if (support.kind == PenKind::Regis) display.enable_regis(support.cell_w, support.cell_h, support.surface_w, support.surface_h);
+    else display.enable_regis(0, 0, 0, 0);
+#else
+    (void)display;
+#endif
+}
+
+#ifdef VTW_CAN_PROBE
+struct PenWatcher::Impl {
+    explicit Impl(const vtpen::Capabilities& capabilities) : watch(capabilities, STDOUT_FILENO) {}
+    vtpen::ResizeWatcher watch;
+};
+#else
+struct PenWatcher::Impl {};
+#endif
+
+PenWatcher::PenWatcher() {}
+PenWatcher::~PenWatcher() {}
+
+void PenWatcher::start(const vtpen::Capabilities& capabilities) {
+#ifdef VTW_CAN_PROBE
+    if (capabilities.answered) impl_.reset(new Impl(capabilities));
+#else
+    (void)capabilities;
+#endif
+}
+
+bool PenWatcher::active() const { return impl_ != nullptr; }
+
+void PenWatcher::ask() {
+#ifdef VTW_CAN_PROBE
+    if (impl_) impl_->watch.ask();
+#endif
+}
+
+std::string PenWatcher::feed(const std::string& bytes) {
+#ifdef VTW_CAN_PROBE
+    if (impl_) return impl_->watch.feed(bytes);
+#endif
+    return bytes;
+}
+
+bool PenWatcher::changed() {
+#ifdef VTW_CAN_PROBE
+    if (impl_) return impl_->watch.changed();
+#endif
+    return false;
+}
+
+PenSupport PenWatcher::support(int map_cols, int map_rows) const {
+#ifdef VTW_CAN_PROBE
+    if (impl_) return pen_support_from(impl_->watch.capabilities(), map_cols, map_rows);
+#endif
+    (void)map_cols; (void)map_rows;
+    return PenSupport();
 }
 
 }  // namespace vtw

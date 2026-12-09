@@ -12,7 +12,7 @@ With `--no-color`, for a monochrome screen, the same map and rain are all white,
 
 **It runs in a standard VT100-style terminal.** The letter map needs only the ordinary VT100/ANSI escape sequences (add `--no-color` if there are
 no colours), so it works in the Linux text console and in xterm; the map with the pen's lines has also been seen in Windows Terminal. The thin map lines and the
-rain's contour lines are an extra for a terminal that can draw ReGIS or Sixel graphics: the program asks the terminal once at start-up and uses them only if it says it can
+rain's contour lines are an extra for a terminal that can draw ReGIS or Sixel graphics: the program asks the terminal at start-up (and again when the window is resized) and uses them only if it says it can
 (see "The pen map" below); anything else gets the letters.
 
 **Status:** it works end to end, in a first form. It reads its settings, draws the land and water
@@ -374,7 +374,7 @@ dashed line, so each grid line is cut into 8 pixel dashes with 8 pixel gaps and 
 lines again. Those two are plain `Drawing`s with the points turned in vtweather: vtpen's turnable sprites (`Symbol` and `Scene`) draw only
 onto a pixel canvas, so they do not reach ReGIS. The grid's numbers are letters either way, one to a line, even when the map is turned.
 
-The terminal is asked once at start-up (vtpen's probe, about a second at most). ReGIS is used only if the terminal's ReGIS screen
+The terminal is asked at start-up (vtpen's probe, about a second at most), and again whenever the window is resized (see below). ReGIS is used only if the terminal's ReGIS screen
 covers the whole map: it starts at the top left of the window and is never stretched, and xterm limits it to its `maxGraphicSize`
 (1000 x 1000 unless you raise it, for example `xterm -ti 340 -xrm 'XTerm*maxGraphicSize: 1920x1080' -xrm 'XTerm*regisScreenSize: 1920x1080'`,
 and `XTerm*allowWindowOps: true` so it tells the size of a character cell). If it does not cover the map but Sixel works, Sixel is used; if
@@ -388,6 +388,17 @@ level of detail too. The lines are made again only when the view, the size of th
 times a second, so a map that is moving is not sent faster than that. A letter written into a cell takes that cell's pixels with it, so
 vtscreen writes again the letters where the old lines were when the lines change, then draws the new ones in one piece. Scrolling the
 terminal with a ReGIS picture on screen is slow in xterm, but this program never scrolls.
+
+**When the window is resized.** The sizes in pixels found at start-up are old after a resize, and a ReGIS screen cut from the old window
+no longer covers a bigger one. So when the window changes size the program writes vtpen's size questions again (`ESC[18t`, `ESC[14t`,
+`ESC[16t`: the window in cells, the window in pixels, one cell in pixels). The answers come back on the keyboard's input; vtpen's
+`ResizeWatcher` takes them out so they are never taken for keys, and when the window and cell sizes have arrived (or 0.75 seconds have
+passed) the program works out again what the terminal can draw, with the same rule as at start-up, and tells vtscreen's Display (ReGIS,
+Sixel or letters). So a window made bigger keeps the pen's lines, up to what the ReGIS screen can cover (800 x 480 pixels unless the terminal
+says it allows more); past that it falls back to Sixel where the terminal has it, else to letters, and a window made smaller comes back to
+the pen. A terminal that does not answer the size questions keeps what it had. There can be one frame of letters between the resize and the
+answer. This is in `src/pen_support.cpp` (`PenWatcher`) and the main loop in `src/main.cpp`. Seen working in imterm (which answers the
+size questions with its current grid) by making the window bigger while the program ran; not tried in other terminals.
 
 ## The rain as contour lines
 

@@ -67,7 +67,12 @@ int main(int argc, char** argv) {
     // taken over; --no-pen skips it. vtscreen is told, and the Display uses it when it is opened. With --no-color the lines are
     // white (a monochrome screen): the Display is told that its pictures suit that, so it shows them anyway.
     vtw::PenSupport pen_support;
-    if (!no_pen) pen_support = vtw::detect_pen_support(cols, rows);
+    vtw::PenWatcher pen_watcher;                // asks again when the window is resized, so the support follows the window
+    if (!no_pen) {
+        vtpen::Capabilities found;
+        pen_support = vtw::detect_pen_support(cols, rows, &found);
+        pen_watcher.start(found);
+    }
     vtw::apply_pen_support(pen_support);
 
     std::string notes;
@@ -151,10 +156,19 @@ int main(int argc, char** argv) {
         if (vtscreen::follow_resize(display, options, cols, rows)) {
             display.resize(cols, rows);
             view.set_size(cols, rows);
+            pen_watcher.ask();                         // the sizes in pixels are old now; the answers come back with the keys
         }
 
-        // gather: keys, which become commands on the view (or typing, while the go-to prompt is open)
-        for (char c; (c = display.next_key()) != 0;) reader.feed(c);
+        // gather: keys, which become commands on the view (or typing, while the go-to prompt is open). The terminal's answers about its
+        // new size come back the same way: they are taken out here, and the pen support is worked out again from them.
+        std::string typed;
+        for (char c; (c = display.next_key()) != 0;) typed += c;
+        typed = pen_watcher.feed(typed);
+        if (pen_watcher.changed()) {
+            pen_support = pen_watcher.support(cols, rows);
+            vtw::apply_pen_support(display, pen_support);
+        }
+        for (char c : typed) reader.feed(c);
         reader.flush();
         for (vtw::Key key; reader.next(key);) {
             cards.key_pressed(t);
